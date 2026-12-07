@@ -1,0 +1,233 @@
+# Database
+
+The database module has two parts: `DatabaseManager` (a HikariCP pool) and a set of lightweight SQL builders (`Create` / `Select` / `Insert` / `Update` / `Delete` / `Show` / `Alter`).
+
+## Supported Databases
+
+| Type | `DatabaseType` | JDBC URL |
+| --- | --- | --- |
+| PostgreSQL | `PGSQL` | `jdbc:postgresql://host:port/db` |
+| MySQL | `MYSQL` | `jdbc:mysql://host:port/db` |
+| SQLite | `SQLITE` | `jdbc:sqlite:<data folder>/<name>.db` (host/port ignored) |
+
+SQLite files always live in the plugin data folder; the `name` argument is the file name without `.db`.
+
+## Initialization
+
+```java
+@Configuration
+public class DatabaseConfig {
+
+    @Bean(destroyMethod = "close")
+    public DatabaseManager databaseManager(PluginSettingsManager settings) {
+        return new DatabaseManager(
+                FloydPlugin.instance(),
+                settings.getProperty(DbSettings.TYPE),      // PGSQL / MYSQL / SQLITE
+                settings.getProperty(DbSettings.HOST),
+                settings.getProperty(DbSettings.PORT),
+                settings.getProperty(DbSettings.NAME),
+                settings.getProperty(DbSettings.USER),
+                settings.getProperty(DbSettings.PASSWORD));
+    }
+}
+```
+
+Fixed pool settings:
+
+| Parameter | Value |
+| --- | --- |
+| `maximumPoolSize` | 10 |
+| `minimumIdle` | 2 |
+| `idleTimeout` | 60,000 ms |
+| `connectionTimeout` | 30,000 ms |
+| `maxLifetime` | 1,800,000 ms |
+
+`type` is case-insensitive (uppercased internally); an unknown value throws `IllegalArgumentException: Unsupported database type`.
+
+::: warning Single instance
+`DatabaseManager` stores its instance in the static field `instance`, and every builder reads the dialect from it. A plugin holds one connection configuration at a time; for multiple data sources manage a `DataSource` yourself and use plain JDBC.
+:::
+
+## Connection Management
+
+```java
+// Get a connection (the pool is created lazily)
+try (Connection conn = DatabaseManager.instance.getConnection()) {
+    // ...
+}
+
+// Rebuild the pool after a config change
+DatabaseManager.instance.reconnect();
+
+// Close
+DatabaseManager.instance.close();
+```
+
+## Field Types
+
+Builders describe columns with `Field` objects rather than raw strings. Each field exposes two type names:
+
+- `getSqlTypeStr()`: the DDL type for the current dialect
+- `getUnifyTypeStr()`: a dialect-neutral name (`STRING` / `INTEGER` / `LONG` / `FLOAT` / `BOOLEAN` / `TIMESTAMP`) used by CSV backup
+
+| Field class | Java type | Unified type |
+| --- | --- | --- |
+| `FieldString` | `String` | `STRING` |
+| `FieldInteger` | `Integer` | `INTEGER` |
+| `FieldLong` | `Long` | `LONG` |
+| `FieldFloat` | `Float` | `FLOAT` |
+| `FieldBoolean` | `Boolean` | `BOOLEAN` |
+| `FieldTimestamp` | `java.sql.Timestamp` | `TIMESTAMP` |
+
+A field is either a column definition (name only) or a value carrier (name + value):
+
+```java
+// Column definition: DDL, queries
+FieldLong id = new FieldLong("id");
+
+// Value carrier: INSERT / UPDATE
+FieldString name = new FieldString("name", "Steve");
+```
+
+## Creating Tables
+
+```java
+Create.create()
+        .table("player_backpack")
+        .column(Column.of(new FieldLong("id")).primary().serial())
+        .column(Column.of(new FieldString("player_uuid")).notNull().unique())
+        .column(Column.of(new FieldInteger("level")).notNull().defaultSqlVal("1"))
+        .column(Column.of(new FieldLong("backpack_id"))
+                .foreign("backpack", new FieldLong("id")))
+        .execute();
+```
+
+`Column` modifiers:
+
+| Method | Generated fragment |
+| --- | --- |
+| `primary()` | `PRIMARY KEY` |
+| `serial()` | `AUTOINCREMENT` (SQLite) / `AUTO_INCREMENT` (MySQL) / `SERIAL` (PG) |
+| `notNull()` | `NOT NULL` |
+| `unique()` | `UNIQUE` |
+| `unique(Field<?>...)` | Composite key `UNIQUE (a, b)` |
+| `defaultSqlVal("1")` | `DEFAULT 1` (raw SQL — mind injection) |
+| `foreign(table, column)` | `REFERENCES table(col) ON DELETE CASCADE` |
+
+`CREATE TABLE` always includes `IF NOT EXISTS`, so it is safe to repeat.
+
+## Querying
+
+```java
+List<Map<String, Field<?>>> rows = Select
+        .select(new FieldLong("id"), new FieldString("player_uuid"), new FieldInteger("level"))
+        .from("player_backpack")
+        .where("player_uuid = ?", uuid)
+        .ascend("id")
+        .execute();
+
+for (Map<String, Field<?>> row : rows) {
+    long id = (Long) row.get("id").getValue();
+    String owner = (String) row.get("player_uuid").getValue();
+}
+```
+
+| Method | Description |
+| --- | --- |
+| `select(Field<?>...)` | Columns to read; without arguments it emits `SELECT *`, but result parsing needs column definitions — pass them explicitly |
+| `from(String)` | Table name |
+| `where(String, Object...)` | Condition plus bound parameters (`?` handled by `PreparedStatement`) |
+| `where(String)` | Condition without parameters |
+| `ascend(String)` / `descend(String)` | Ordering, combinable |
+| `execute()` | Returns `List<Map<String, Field<?>>>` keyed by column name |
+
+::: warning Results are parsed by the given column definitions
+`execute()` uses the `Field` instances you pass to decide how to read each column (`getString` / `getInt` / ...). Columns that do not exist cause a `SQLException`.
+:::
+
+## Inserting
+
+```java
+Map<String, Field<?>> inserted = Insert.insert()
+        .into("player_backpack")
+        .values(new FieldString("player_uuid", uuid),
+                new FieldInteger("level", 1))
+        .returning(new FieldLong("id"))
+        .execute();
+
+long newId = (Long) inserted.get("id").getValue();
+```
+
+| Method | Description |
+| --- | --- |
+| `values(Field<?>...)` | Column names plus values (from `Field#getValue()`) |
+| `returning(Field<?>...)` | Columns to return |
+| `onConflict(String...)` | Conflict target columns |
+| `doNothing()` | Ignore conflicts (PG/SQLite `ON CONFLICT DO NOTHING`, MySQL `INSERT IGNORE`) |
+| `doUpdate()` | Update on conflict (PG/SQLite `ON CONFLICT ... DO UPDATE SET`, MySQL `ON DUPLICATE KEY UPDATE`) |
+
+Dialect handling is internal:
+
+- PG / SQLite use `RETURNING` in a single round trip;
+- MySQL has no `RETURNING`, so it uses `LAST_INSERT_ID()` and re-queries with `id = ?`.
+
+::: warning MySQL requires an `id` primary key
+The MySQL path hardcodes `where("id = ?", id)`, so `returning(...)` on MySQL assumes the primary key column is named `id`.
+:::
+
+## Updating and Deleting
+
+```java
+int affected = Update.update("player_backpack")
+        .set(new FieldInteger("level", 5))
+        .where("player_uuid = ?", uuid)
+        .execute();
+
+int deleted = Delete.delete()
+        .from("player_backpack")
+        .where("level < ?", 1)
+        .execute();
+```
+
+Both return the affected row count. `Update` binds `SET` values first, then `WHERE` values.
+
+## Schema Inspection and Changes
+
+```java
+// Table list
+List<String> tables = Show.show().tables().execute();
+
+// Column info: name → field definition (type mapped back from the dialect)
+Map<String, Field<?>> columns = Show.show().columns().from("player_backpack").execute();
+
+// Add / drop a column (idempotent)
+Alter.alter().table("player_backpack")
+        .add().column(Column.of(new FieldTimestamp("updated_at"))).execute();
+
+Alter.alter().table("player_backpack")
+        .drop().column(new FieldTimestamp("updated_at")).execute();
+```
+
+`Add` / `Drop` inspect the current columns first, so they are safe to call during startup as a lightweight migration.
+
+## CSV Backup
+
+```java
+// Export: header row of column names, second row of unified types, then data
+Backup.exportCsv("player_backpack", new File(dataDir, "backpack.csv"), "id");
+
+// Import: rebuilds fields from the type row, skipping conflicts (onConflict + doNothing)
+Backup.importCsv("player_backpack", new File(dataDir, "backpack.csv"), "id");
+```
+
+Export uses `getUnifyTypeStr()`, so CSV files can move across databases (PG → SQLite, etc.).
+
+## Caveats
+
+| Topic | Detail |
+| --- | --- |
+| Transactions | Each builder acquires its own auto-commit connection; **no cross-statement transactions**. Manage a connection and `setAutoCommit(false)` yourself if needed |
+| SQL injection | `where` parameters are bound; `defaultSqlVal`, table and column names are concatenated — never pass external input |
+| Leaks | Builders use try-with-resources, but `Select#execute` does not close the `ResultSet` explicitly (it closes with the connection) |
+| Threading | All JDBC calls are **blocking**. Large queries on the main thread will lag the server — use an async scheduler |
+| Dialect | Every builder reads `DatabaseManager.instance.getType()` on entry; an uninitialized instance throws NPE |

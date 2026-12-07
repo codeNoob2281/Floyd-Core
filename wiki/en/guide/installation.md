@@ -1,0 +1,205 @@
+# Installation
+
+## Requirements
+
+| Item | Requirement |
+| --- | --- |
+| JDK | 21 |
+| Maven | 3.6+ |
+| Server | PaperMC 1.20.6 or newer |
+| Packaging | `maven-shade-plugin` (see below) |
+
+## Adding the Dependency
+
+### Option 1: GitHub Packages
+
+Declare the repository in `pom.xml`:
+
+```xml
+<repositories>
+    <repository>
+        <id>github</id>
+        <url>https://maven.pkg.github.com/codeNoob2281/Floyd-Core</url>
+    </repository>
+</repositories>
+```
+
+Add the dependency:
+
+```xml
+<dependency>
+    <groupId>com.floyd.mc</groupId>
+    <artifactId>floyd-core</artifactId>
+    <version>1.0.7-SNAPSHOT</version>
+</dependency>
+```
+
+GitHub Packages requires authentication. Add a token with `read:packages` to `~/.m2/settings.xml`:
+
+```xml
+<servers>
+    <server>
+        <id>github</id>
+        <username>YOUR_GITHUB_USERNAME</username>
+        <password>${env.GITHUB_TOKEN}</password>
+    </server>
+</servers>
+```
+
+### Option 2: Local Install
+
+Build from source and install into the local repository — handy when you work on the framework itself:
+
+```bash
+git clone https://github.com/codeNoob2281/Floyd-Core.git
+cd Floyd-Core
+mvn clean install -DskipTests
+```
+
+Then reference the same coordinates from your plugin.
+
+## Packaging
+
+Floyd-Core is a **library**, not a runtime plugin. Spring, AspectJ, HikariCP and ConfigMe are not provided by the server, so they must be shaded into your plugin jar:
+
+```xml
+<plugin>
+    <groupId>org.apache.maven.plugins</groupId>
+    <artifactId>maven-shade-plugin</artifactId>
+    <version>3.5.3</version>
+    <executions>
+        <execution>
+            <phase>package</phase>
+            <goals>
+                <goal>shade</goal>
+            </goals>
+        </execution>
+    </executions>
+</plugin>
+```
+
+::: tip Why shading is mandatory
+`paper-api` and `lombok` are `provided` and must not be bundled. `spring-context`, `spring-aop`, `aspectjweaver`, `HikariCP` and `configme` are `compile` scope — missing any of them results in `NoClassDefFoundError` at enable time.
+:::
+
+## Your First Plugin
+
+### 1. plugin.yml
+
+```yaml
+name: MyPlugin
+version: 1.0.0
+main: com.example.myplugin.MyPlugin
+api-version: '1.21'
+authors: [ you ]
+commands:
+  myplugin:
+    description: Demo command
+```
+
+::: warning The root command must be declared
+At startup the dispatcher calls `Bukkit.getPluginCommand(rootCommand)`. **A root command missing from `plugin.yml` causes a `NullPointerException`.** Sub-commands do not need their own entries.
+:::
+
+### 2. Main class
+
+```java
+package com.example.myplugin;
+
+import com.floyd.core.FloydPlugin;
+import com.floyd.core.logging.ConsoleLoggerFactory;
+import com.floyd.core.logging.Logger;
+import org.springframework.context.annotation.ComponentScan;
+import org.springframework.context.annotation.Configuration;
+
+import java.util.List;
+
+public class MyPlugin extends FloydPlugin {
+
+    private static final Logger logger = ConsoleLoggerFactory.get(MyPlugin.class);
+
+    @Override
+    public String getPluginName() {
+        return "MyPlugin";
+    }
+
+    @Override
+    protected void initialize() {
+        // Business initialization; the Spring context is ready at this point
+        logger.info("Hello from {}", getPluginName());
+    }
+
+    @Override
+    protected void cleanup() {
+        // Teardown before the plugin is disabled
+    }
+
+    @Override
+    protected List<Class<?>> getCustomConfigClasses() {
+        return List.of(SpringApplication.class);
+    }
+
+    @Configuration
+    @ComponentScan(basePackages = {"com.example.myplugin", "com.floyd.core"})
+    public static class SpringApplication {
+    }
+}
+```
+
+::: danger You must scan com.floyd.core
+`@ComponentScan` on `SpringConfig` only scans its own package, `com.floyd.core`. Your configuration class must **explicitly** scan both your plugin package and `com.floyd.core`, otherwise the dispatcher, settings manager, i18n and other core beans are never created.
+:::
+
+### 3. A command
+
+```java
+package com.example.myplugin.command;
+
+import com.floyd.core.command.SubCommandHandler;
+import com.floyd.core.command.SubCommandMapping;
+import com.floyd.core.command.param.SubCommandParam;
+import org.bukkit.command.CommandSender;
+import org.bukkit.entity.Player;
+
+@SubCommandHandler(rootCommand = "myplugin")
+public class MyCommandHandler {
+
+    @SubCommandMapping(commands = "hello")
+    public void hello(CommandSender sender) {
+        sender.sendMessage("Hello!");
+    }
+
+    @SubCommandMapping(commands = {"admin", "kick"}, permission = "myplugin.admin")
+    public boolean kick(CommandSender sender, @SubCommandParam(index = 0) Player target) {
+        target.kick();
+        return true;
+    }
+}
+```
+
+`@SubCommandHandler` is meta-annotated with `@Component`, so it is registered as soon as it falls inside the scanned packages. Neither `hello` nor `admin` needs an entry in `plugin.yml`.
+
+### 4. Verify
+
+The console should show something like:
+
+```
+[MyPlugin] Thank you for using plugin: MyPlugin
+[MyPlugin] Author: floyd
+```
+
+Then run `/myplugin hello` and `/myplugin admin kick <player>` in game to verify dispatch and permissions.
+
+## Troubleshooting
+
+| Symptom | Cause | Fix |
+| --- | --- | --- |
+| `NullPointerException` in `CommandDispatcher` | Root command not declared in `plugin.yml` | Add `commands.<rootCommand>` |
+| `NoClassDefFoundError: org/springframework/...` at startup | Dependencies not shaded | Add `maven-shade-plugin` |
+| Command does nothing and no error | Plugin package not scanned | Add it to `basePackages` |
+| `IllegalArgumentException: Unsupported parameter type` | Method parameter lacks an annotation | See [parameter binding](/en/modules/command#parameter-binding) |
+
+## Next Steps
+
+- [Plugin Lifecycle](/en/guide/lifecycle): what each `onEnable` step does
+- [Command System](/en/modules/command): the full annotation and binding reference
