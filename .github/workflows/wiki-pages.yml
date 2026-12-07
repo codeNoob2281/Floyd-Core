@@ -1,0 +1,73 @@
+name: Wiki Pages
+
+# Rebuild and publish the VitePress wiki whenever the mainline branch is updated.
+# The site is built from `wiki/` and deployed as a GitHub Pages artifact.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+# Allow the workflow to publish to Pages via OIDC, nothing else.
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+# Never run two Pages deployments at once, but let queued runs finish
+# instead of cancelling them (a cancelled deploy can leave Pages half-updated).
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Build wiki
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 11
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: wiki/pnpm-lock.yaml
+
+      - name: Setup Pages
+        id: pages
+        uses: actions/configure-pages@v5
+
+      - name: Install dependencies
+        working-directory: wiki
+        run: pnpm install --frozen-lockfile
+
+      # `base_path` is "/<repo>" for project pages and "" for <user>.github.io,
+      # which is exactly the prefix VitePress expects as `base`.
+      - name: Build site
+        working-directory: wiki
+        env:
+          WIKI_BASE: ${{ steps.pages.outputs.base_path }}/
+        run: pnpm build
+
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: wiki/.vitepress/dist
+
+  deploy:
+    name: Deploy to GitHub Pages
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy
+        id: deployment
+        uses: actions/deploy-pages@v4
