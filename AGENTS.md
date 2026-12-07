@@ -80,18 +80,18 @@ Built on **PaperMC 1.20.6+** and **Spring Framework 6.2.7**. Java 21, Maven 3.6+
 
 ## Code Style Rules
 
-All code must follow these rules. See [java-code-style.md](.claude/rules/java-code-style.md) for full details.
+All code must follow these rules. See [java-code-style.md](.agents/rules/java-code-style.md) for full details.
 
 - **Comments**: All comments and Javadoc must be written in English
 - **Braces**: All `if`, `else`, `for`, `while`, and `do-while` statements must use braces `{}`
 
 ## Commit Rules
 
-Commits must use **English** and follow conventional commits format. See [commit-message.md](.claude/rules/commit-message.md) for full details.
+Commits must use **English** and follow conventional commits format. See [commit-message.md](.agents/rules/commit-message.md) for full details.
 
 ## Development Workflow
 
-All feature development and bug fixes must follow **TDD** (Test-Driven Development). See [test-driven-development.md](.claude/rules/test-driven-development.md) for full details.
+All feature development and bug fixes must follow **TDD** (Test-Driven Development). See [test-driven-development.md](.agents/rules/test-driven-development.md) for full details.
 
 - **Red**: Write a failing test first
 - **Green**: Write minimum code to pass the test
