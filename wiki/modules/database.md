@@ -1,0 +1,233 @@
+# 数据库
+
+数据库模块由两部分组成：`DatabaseManager`（HikariCP 连接池）与一组轻量 SQL 构建器（`Create` / `Select` / `Insert` / `Update` / `Delete` / `Show` / `Alter`）。
+
+## 支持的数据库
+
+| 类型 | `DatabaseType` | JDBC URL |
+| --- | --- | --- |
+| PostgreSQL | `PGSQL` | `jdbc:postgresql://host:port/db` |
+| MySQL | `MYSQL` | `jdbc:mysql://host:port/db` |
+| SQLite | `SQLITE` | `jdbc:sqlite:<数据目录>/<name>.db`（忽略 host/port） |
+
+SQLite 的数据库文件固定落在插件数据目录，传入的 `name` 是文件名（不含 `.db`）。
+
+## 初始化
+
+```java
+@Configuration
+public class DatabaseConfig {
+
+    @Bean(destroyMethod = "close")
+    public DatabaseManager databaseManager(PluginSettingsManager settings) {
+        return new DatabaseManager(
+                FloydPlugin.instance(),
+                settings.getProperty(DbSettings.TYPE),      // PGSQL / MYSQL / SQLITE
+                settings.getProperty(DbSettings.HOST),
+                settings.getProperty(DbSettings.PORT),
+                settings.getProperty(DbSettings.NAME),
+                settings.getProperty(DbSettings.USER),
+                settings.getProperty(DbSettings.PASSWORD));
+    }
+}
+```
+
+连接池参数（固定值）：
+
+| 参数 | 值 |
+| --- | --- |
+| `maximumPoolSize` | 10 |
+| `minimumIdle` | 2 |
+| `idleTimeout` | 60 000 ms |
+| `connectionTimeout` | 30 000 ms |
+| `maxLifetime` | 1 800 000 ms |
+
+`type` 大小写不敏感（内部 `toUpperCase()`），传入未知值会抛 `IllegalArgumentException: Unsupported database type`。
+
+::: warning 单实例
+`DatabaseManager` 把实例存在**静态字段** `instance` 里，所有 SQL 构建器都通过它判断方言。一个插件同时只能持有一套连接配置；需要多数据源时请自行管理 `DataSource` 并直接使用 JDBC。
+:::
+
+## 连接管理
+
+```java
+// 取连接（首次调用会自动创建连接池）
+try (Connection conn = DatabaseManager.instance.getConnection()) {
+    // ...
+}
+
+// 重建连接池（改配置后调用）
+DatabaseManager.instance.reconnect();
+
+// 关闭
+DatabaseManager.instance.close();
+```
+
+## 字段类型
+
+所有 SQL 构建器都以 `Field` 描述列，而不是裸字符串。每种字段同时提供两个类型名：
+
+- `getSqlTypeStr()`：当前方言下的建表类型
+- `getUnifyTypeStr()`：跨库统一类型名（`STRING` / `INTEGER` / `LONG` / `FLOAT` / `BOOLEAN` / `TIMESTAMP`），CSV 备份使用
+
+| 字段类 | Java 类型 | 统一类型 |
+| --- | --- | --- |
+| `FieldString` | `String` | `STRING` |
+| `FieldInteger` | `Integer` | `INTEGER` |
+| `FieldLong` | `Long` | `LONG` |
+| `FieldFloat` | `Float` | `FLOAT` |
+| `FieldBoolean` | `Boolean` | `BOOLEAN` |
+| `FieldTimestamp` | `java.sql.Timestamp` | `TIMESTAMP` |
+
+字段既可以是"列定义"（只有名字），也可以是"值载体"（名字 + 值）：
+
+```java
+// 列定义：用于建表、查询、WHERE 之外的元信息
+FieldLong id = new FieldLong("id");
+
+// 值载体：用于 INSERT / UPDATE
+FieldString name = new FieldString("name", "Steve");
+```
+
+## 建表
+
+```java
+Create.create()
+        .table("player_backpack")
+        .column(Column.of(new FieldLong("id")).primary().serial())
+        .column(Column.of(new FieldString("player_uuid")).notNull().unique())
+        .column(Column.of(new FieldInteger("level")).notNull().defaultSqlVal("1"))
+        .column(Column.of(new FieldLong("backpack_id"))
+                .foreign("backpack", new FieldLong("id")))
+        .execute();
+```
+
+`Column` 的修饰方法：
+
+| 方法 | 生成的片段 |
+| --- | --- |
+| `primary()` | `PRIMARY KEY` |
+| `serial()` | `AUTOINCREMENT`（SQLite）/ `AUTO_INCREMENT`（MySQL）/ `SERIAL`（PG） |
+| `notNull()` | `NOT NULL` |
+| `unique()` | `UNIQUE` |
+| `unique(Field<?>...)` | 组合唯一键 `UNIQUE (a, b)` |
+| `defaultSqlVal("1")` | `DEFAULT 1`（原样拼进 SQL，注意注入风险） |
+| `foreign(table, column)` | `REFERENCES table(col) ON DELETE CASCADE` |
+
+`CREATE TABLE` 语句自带 `IF NOT EXISTS`，可重复执行。
+
+## 查询
+
+```java
+List<Map<String, Field<?>>> rows = Select
+        .select(new FieldLong("id"), new FieldString("player_uuid"), new FieldInteger("level"))
+        .from("player_backpack")
+        .where("player_uuid = ?", uuid)
+        .ascend("id")
+        .execute();
+
+for (Map<String, Field<?>> row : rows) {
+    long id = (Long) row.get("id").getValue();
+    String owner = (String) row.get("player_uuid").getValue();
+}
+```
+
+| 方法 | 说明 |
+| --- | --- |
+| `select(Field<?>...)` | 要查询的列；不传时生成 `SELECT *`，但结果集解析需要列定义，建议显式传入 |
+| `from(String)` | 表名 |
+| `where(String, Object...)` | 条件 + 占位参数（`?` 由 `PreparedStatement` 绑定） |
+| `where(String)` | 无参数条件 |
+| `ascend(String)` / `descend(String)` | 排序，可同时使用 |
+| `execute()` | 返回 `List<Map<String, Field<?>>>`，键为列名 |
+
+::: warning 结果集按列定义解析
+`execute()` 用你传入的 `Field` 实例决定如何读取每一列（`getString` / `getInt` / ...）。传入的列必须真实存在，否则会抛 `SQLException`。
+:::
+
+## 插入
+
+```java
+Map<String, Field<?>> inserted = Insert.insert()
+        .into("player_backpack")
+        .values(new FieldString("player_uuid", uuid),
+                new FieldInteger("level", 1))
+        .returning(new FieldLong("id"))
+        .execute();
+
+long newId = (Long) inserted.get("id").getValue();
+```
+
+| 方法 | 说明 |
+| --- | --- |
+| `values(Field<?>...)` | 列名 + 值（值来自 `Field#getValue()`） |
+| `returning(Field<?>...)` | 返回自增/生成的列 |
+| `onConflict(String...)` | 冲突列 |
+| `doNothing()` | 冲突时忽略（PG/SQLite `ON CONFLICT DO NOTHING`，MySQL `INSERT IGNORE`） |
+| `doUpdate()` | 冲突时更新（PG/SQLite `ON CONFLICT ... DO UPDATE SET`，MySQL `ON DUPLICATE KEY UPDATE`） |
+
+方言差异由构建器内部处理：
+
+- PG / SQLite 使用 `RETURNING`，一次往返拿到结果；
+- MySQL 没有 `RETURNING`，改用 `LAST_INSERT_ID()` 再按 `id = ?` 回查一次。
+
+::: warning MySQL 的自增列必须叫 id
+MySQL 的回查逻辑硬编码了 `where("id = ?", id)`，因此 `returning(...)` 在 MySQL 下要求主键列名为 `id`。
+:::
+
+## 更新与删除
+
+```java
+int affected = Update.update("player_backpack")
+        .set(new FieldInteger("level", 5))
+        .where("player_uuid = ?", uuid)
+        .execute();
+
+int deleted = Delete.delete()
+        .from("player_backpack")
+        .where("level < ?", 1)
+        .execute();
+```
+
+两者都返回受影响行数。`Update` 的 `set` 参数顺序与 `where` 参数顺序会被正确拼接（`SET` 值在前，`WHERE` 值在后）。
+
+## 结构查询与变更
+
+```java
+// 表列表
+List<String> tables = Show.show().tables().execute();
+
+// 列信息：列名 → 字段定义（类型由方言映射回来）
+Map<String, Field<?>> columns = Show.show().columns().from("player_backpack").execute();
+
+// 加列 / 删列（幂等：已存在/不存在时直接返回）
+Alter.alter().table("player_backpack")
+        .add().column(Column.of(new FieldTimestamp("updated_at"))).execute();
+
+Alter.alter().table("player_backpack")
+        .drop().column(new FieldTimestamp("updated_at")).execute();
+```
+
+`Add` / `Drop` 执行前会先查一次列信息，因此可以安全地放进启动初始化流程当作"轻量迁移"。
+
+## CSV 备份
+
+```java
+// 导出：第一行列名，第二行统一类型名，之后是数据
+Backup.exportCsv("player_backpack", new File(dataDir, "backpack.csv"), "id");
+
+// 导入：按第二行的类型名重建 Field，冲突则跳过（onConflict + doNothing）
+Backup.importCsv("player_backpack", new File(dataDir, "backpack.csv"), "id");
+```
+
+导出使用 `getUnifyTypeStr()`，因此 CSV 可以跨数据库迁移（PG → SQLite 等）。
+
+## 注意事项
+
+| 事项 | 说明 |
+| --- | --- |
+| 事务 | 每个构建器各自 `getConnection()` 并自动提交，**不支持跨语句事务**。需要事务请手动取连接并 `setAutoCommit(false)` |
+| SQL 注入 | `where` 的占位参数走 `PreparedStatement`；但 `defaultSqlVal`、表名、列名是字符串拼接，不要传入外部输入 |
+| 连接泄漏 | 构建器内部都用 try-with-resources，但 `Select#execute` 的 `ResultSet` 未显式关闭（随连接关闭），长事务场景请自行管理 |
+| 线程 | 所有 JDBC 调用都是**阻塞**的。在 Bukkit 主线程上执行大查询会卡服，建议放到异步调度器 |
+| 方言 | 所有构建器都在方法入口读 `DatabaseManager.instance.getType()`，未初始化会 NPE |
