@@ -72,7 +72,8 @@ pnpm build        # 产物在 .vitepress/dist
 ```
 wiki/
 ├── .vitepress/
-│   ├── config.mts          # 站点配置：i18n、导航、侧边栏、搜索、版本号注入
+│   ├── config.mts          # 站点配置：i18n、导航、侧边栏、搜索
+│   ├── version.ts          # 版本号解析 + Markdown {{version}} 占位符替换
 │   └── theme/              # 默认主题 + 品牌色 + 版本标签
 ├── public/                 # 静态资源（logo）
 ├── index.md                # 中文首页
@@ -87,19 +88,29 @@ wiki/
 
 When adding a page, put the Chinese file at `wiki/<section>/x.md` and the English one at `wiki/en/<section>/x.md`, then register both in `zhTheme.sidebar` / `enTheme.sidebar` inside `.vitepress/config.mts`.
 
-## 版本标签 / Version Badge
+## 版本号 / Version
 
-左上角 logo 旁的 `vX.Y.Z` 标签由 `.vitepress/theme/VersionBadge.vue` 渲染，通过 `nav-bar-title-after` 插槽挂在导航栏标题后面。
+两个来源，各管一处（都在 `.vitepress/version.ts`）：
 
-版本号在构建时从**仓库根目录 `pom.xml`** 的 `floyd-core` 坐标读取（`config.mts` 里的 `readCoreVersion()`），再经 `vite.define` 注入为 `__FLOYD_CORE_VERSION__`，因此：
+| 出口 | 来源 | 示例 |
+| --- | --- | --- |
+| 左上角版本标签（`VersionBadge.vue`，经 `vite.define` 注入 `__FLOYD_CORE_VERSION__`） | 仓库根 `pom.xml` 里 `floyd-core` 的版本 | `v1.0.7-SNAPSHOT` |
+| 正文占位符 `{{version}}` | 仓库里最高的**稳定** tag（纯 `x.y.z`；带后缀的 tag 如 `-SNAPSHOT` 会被跳过） | `1.0.6` |
 
-- 升级版本只需改 `pom.xml`，文档站自动跟随，不会出现"文档写着旧版本"；
-- 单独拷贝 `wiki/` 目录构建时读不到 POM，会显示 `vunknown`；
-- 标签点击跳转 GitHub Releases；`< 420px` 宽度的移动端自动隐藏。
+为什么要分开：徽章反映代码当前在哪个版本（含未发布的快照），而文档里的依赖坐标必须是 JitPack 上真实存在的发布版本——pom 里的 `1.0.7-SNAPSHOT` 在 JitPack 上没有对应 ref，写进依赖就是 404。
 
-The badge next to the logo is rendered by `.vitepress/theme/VersionBadge.vue` and mounted through the `nav-bar-title-after` slot.
+占位符替换发生在解析 Markdown **之前**，所以围栏代码块里同样生效；写文档时不要再手写版本号。没有 tag 的孤立构建会退回 pom 版本。`wiki-pages.yml` 在 push 到 `main` 和 Release published 时重建，checkout 必须带 `fetch-depth: 0` 才能读到 tag。
 
-Its text comes from the `floyd-core` version in the repository root `pom.xml` at build time (`readCoreVersion()` in `config.mts`), injected as `__FLOYD_CORE_VERSION__` via `vite.define`. So bumping `pom.xml` updates the site automatically; building `wiki/` in isolation shows `vunknown`; the badge links to GitHub Releases and hides below 420px.
+Two sources, one place each (`.vitepress/version.ts`):
+
+| Output | Source | Example |
+| --- | --- | --- |
+| Navbar version badge (`VersionBadge.vue`, injected as `__FLOYD_CORE_VERSION__` via `vite.define`) | the `floyd-core` version in the root `pom.xml` | `v1.0.7-SNAPSHOT` |
+| Markdown placeholder `{{version}}` | the highest **stable** tag (plain `x.y.z`; suffixed tags such as `-SNAPSHOT` are skipped) | `1.0.6` |
+
+They differ on purpose: the badge shows which version the code is at (unreleased snapshots included), while dependency snippets must point at something that actually exists on JitPack — a `1.0.7-SNAPSHOT` from `pom.xml` has no matching ref there and would 404.
+
+Substitution happens **before** Markdown is parsed, so placeholders also work inside fenced code blocks. Never hardcode the version in a page. An isolated build without tags falls back to the pom version. `wiki-pages.yml` rebuilds on pushes to `main` and on release publication, and its checkout needs `fetch-depth: 0` to see the tags.
 
 ## 配置注意点 / Config Gotchas
 

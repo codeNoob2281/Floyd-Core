@@ -20,10 +20,6 @@ mvn clean install
 | `target/floyd-core-{version}.jar` | 主产物（库） |
 | `target/floyd-core-{version}-sources.jar` | 源码包，由 `maven-source-plugin` 生成 |
 
-::: tip 关于 fat jar
-README 里提到的 `-shaded.jar` 在当前 `pom.xml` 中并不存在。使用方需要自己在插件项目里通过 `maven-shade-plugin` 打包依赖，见[安装与快速开始](/guide/installation#打包要求)。
-:::
-
 ## 测试
 
 ```bash

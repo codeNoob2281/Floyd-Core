@@ -1,10 +1,13 @@
 name: Wiki Pages
 
-# Rebuild and publish the VitePress wiki whenever the mainline branch is updated.
+# Rebuild and publish the VitePress wiki whenever the mainline branch is updated
+# or a release is published (the site documents the latest stable tag).
 # The site is built from `wiki/` and deployed as a GitHub Pages artifact.
 on:
   push:
     branches: [main]
+  release:
+    types: [published]
   workflow_dispatch:
 
 # Allow the workflow to publish to Pages via OIDC, nothing else.
@@ -26,6 +29,10 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          # Tags are needed: the documented dependency version is the latest
+          # stable release tag, see wiki/.vitepress/version.ts.
+          fetch-depth: 0
 
       - name: Setup pnpm
         uses: pnpm/action-setup@v4

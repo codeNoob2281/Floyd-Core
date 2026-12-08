@@ -1,26 +1,7 @@
-import { readFileSync } from 'node:fs'
-import { fileURLToPath } from 'node:url'
 import { defineConfig } from 'vitepress'
+import { coreVersion, floydVersionVars } from './version'
 
 const repo = 'https://github.com/codeNoob2281/Floyd-Core'
-
-/**
- * Reads the project version from the Maven POM so the site never drifts from
- * the artifact it documents. Falls back to "unknown" when the POM is missing
- * (e.g. building the wiki in isolation).
- */
-function readCoreVersion(): string {
-  try {
-    const pomPath = fileURLToPath(new URL('../../pom.xml', import.meta.url))
-    const pom = readFileSync(pomPath, 'utf-8')
-    const matched = pom.match(/<artifactId>\s*floyd-core\s*<\/artifactId>\s*<version>\s*([^<]+?)\s*<\/version>/)
-    return matched?.[1] ?? 'unknown'
-  } catch {
-    return 'unknown'
-  }
-}
-
-const coreVersion = readCoreVersion()
 
 const zhTheme = {
   nav: [
@@ -192,7 +173,10 @@ export default defineConfig({
     ['meta', { name: 'theme-color', content: '#2f9e6e' }]
   ],
   markdown: {
-    lineNumbers: false
+    lineNumbers: false,
+    // Replaces `{{version}}` / `{{versionNumber}}` in every page, code fences
+    // included, so versioned snippets cannot drift from the release tag.
+    config: floydVersionVars
   },
   vite: {
     define: {
