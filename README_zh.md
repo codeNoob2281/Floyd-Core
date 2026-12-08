@@ -1,250 +1,113 @@
 # Floyd-Core
 
-Floyd-Core 是一款轻量级的 Minecraft 插件开发框架，基于 Spring Framework 和 PaperMC API 构建。
-
-## 特性
-
-- 🍃 **轻量级设计**：简洁的 API，易于上手和使用
-- 🌱 **Spring 集成**：内置 Spring Framework 支持，方便依赖注入和管理
-- 🔒 **权限注解**：基于 AOP 的权限检查，简化权限验证逻辑
-- 📦 **物品序列化**：提供 ItemStack 序列化和反序列化工具
-- 📝 **日志系统**：内置控制台日志和文件日志支持
-- 🔧 **可定制性**：支持自定义 Banner、配置和生命周期管理
-
-## 环境要求
-
-- Java 21+
-- Maven 3.6+
-- PaperMC 1.20.6 或更高版本
-
-## 依赖
-
-- Spring Framework 6.2.7
-- Lombok 1.18.30
-- PaperMC API 1.20.6
-
-## 快速开始
-
-### 1. Maven 依赖
-
-首先，在 `pom.xml` 添加 GitHub Packages 仓库：
-
-```xml
-<repositories>
-    <!-- ... other repositories ... -->
-    <repository>
-        <id>github</id>
-        <url>https://maven.pkg.github.com/codeNoob2281/Floyd-Core</url>
-    </repository>
-    <!-- ... other repositories ... -->
-</repositories>
-```
-
-然后添加依赖：
-
-```xml
-<dependency>
-    <groupId>com.codefish.mc</groupId>
-    <artifactId>floyd-core</artifactId>
-    <version>1.0.0-SNAPSHOT</version>
-</dependency>
-```
-
-### 2. 创建你的插件
-
-继承 `FloydPlugin` 类并实现抽象方法：
-
-```java
-public class MyPlugin extends FloydPlugin {
-    
-    @Override
-    public String getPluginName() {
-        return "MyPlugin";
-    }
-    
-    @Override
-    protected void initialize() {
-        // 插件启用时的初始化逻辑
-        getLogger().info("插件已启用！");
-    }
-    
-    @Override
-    protected void cleanup() {
-        // 插件禁用时的清理逻辑
-        getLogger().info("插件已禁用！");
-    }
-    
-    @Override
-    protected Class<?>[] getConfigClasses() {
-        // 返回 Spring 配置类数组
-        return new Class[]{MyConfig.class};
-    }
-}
-```
-
-### 3. 使用 Spring 配置
-
-```java
-@Configuration
-public class MyConfig {
-    
-    @Bean
-    public MyService myService() {
-        return new MyService();
-    }
-}
-```
-
-### 4. 使用日志系统
-
-```java
-// 获取日志实例
-logger().info("这是一条信息");
-logger().debug("调试信息");
-logger().warning("警告信息");
-logger().error("错误信息");
-logger().error("异常信息", exception);
-```
-
-### 6. 权限注解（AOP）
-
-使用 `@NeedPermission` 注解自动进行权限检查：
-
-```java
-@NeedPermission("floyd-backpack.clear")
-public void clearBackpack(Player player) {
-    // 只有拥有 floyd-backpack.clear 权限的玩家才能执行此方法
-    // 如果权限不足，会自动发送提示消息给玩家
-}
-```
-
-**特性**：
-- ✅ 自动检测 Player 参数并验证权限
-- ✅ 权限不足时自动发送红色警告消息
-- ✅ 无需手动编写权限检查代码
-- ✅ 基于 AspectJ 实现，无侵入式设计
-
-**使用示例**：
-
-```java
-@Service
-public class BackpackService {
-    
-    @NeedPermission("floyd-backpack.open")
-    public void openBackpack(Player player, int backpackId) {
-        // 自动验证玩家是否有 floyd-backpack.open 权限
-        // 打开背包逻辑
-    }
-    
-    @NeedPermission("floyd-backpack.upgrade")
-    public void upgradeBackpack(Player player, int level) {
-        // 自动验证玩家是否有 floyd-backpack.upgrade 权限
-        // 升级背包逻辑
-    }
-}
-```
-
-**注意事项**：
-- 方法必须包含 `Player` 类型参数
-- 权限不足时方法不会执行，直接返回
-- 权限标识格式建议：`插件名 - 模块。操作`
-
-## 核心模块
-
-```java
-// 使用 BukkitItemStackSerializer
-ItemStackSerializer serializer = new BukkitItemStackSerializer();
-
-// 序列化
-String json = serializer.serialize(itemStack);
-
-// 反序列化
-ItemStack item = serializer.deserialize(json);
-```
-
-## 核心模块
-
-### FloydPlugin
-
-插件主类，提供了：
-- Spring ApplicationContext 集成
-- 自定义 Banner 支持
-- 配置文件自动保存
-- 日志系统初始化
-- 插件生命周期管理（onEnable/onDisable）
-
-### 日志系统（Logging）
-
-- `ConsoleLogger`：日志接口
-- `DefaultConsoleLogger`：默认实现，支持控制台和文件双重输出
-
-### 物品序列化（Inventory IO）
-
-- `ItemStackSerializer`：物品序列化接口
-- `BukkitItemStackSerializer`：基于 Bukkit 的实现
-- `ItemStackDeserializeException`：反序列化异常
-- `ItemStackSerializeException`：序列化异常
-
-### 工具类（Util）
-
-- `FileUtil`：文件操作工具类
-
-### 异常处理
-
-- `PluginBizException`：插件业务异常类
-
-### 权限注解（Permission）
-
-- `@NeedPermission`：权限检查注解
-- `PermissionAspect`：权限切面实现
-
-## 配置示例
-
-在 `config.yml` 中配置日志：
-
-```yaml
-logging:
-  file:
-    enable: "true"  # 启用文件日志
-```
-
-## 项目结构
-
-```
-floyd-core/
-├── src/main/java/com/floyd/core/
-│   ├── FloydPlugin.java          # 插件基类
-│   ├── PluginBizException.java   # 业务异常
-│   ├── PluginConstants.java      # 常量定义
-│   ├── inventory/io/             # 物品序列化模块
-│   ├── logging/                  # 日志模块
-│   └── util/                     # 工具类模块
-└── pom.xml                       # Maven 配置
-```
-
-## 编译与打包
-
-```bash
-# 编译项目
-mvn clean package
-
-# 生成的 jar 文件位于 target/ 目录
-- floyd-core-1.0.0-SNAPSHOT.jar           # 普通 jar
-- floyd-core-1.0.0-SNAPSHOT-shaded.jar    # 包含依赖的 fat jar
-```
-
-## 作者
-
-- **floyd**
-
-## 许可证
-
-本项目采用 GPL 3.0 许可证 - 查看 [LICENSE](LICENSE) 文件了解详情。
-
-## 贡献
-
-欢迎提交 Issue 和 Pull Request！
+[![Java](https://img.shields.io/badge/Java-21-blue.svg)](https://openjdk.java.net/)
+[![Maven](https://img.shields.io/badge/Maven-3.6+-red.svg)](https://maven.apache.org/)
+[![PaperMC](https://img.shields.io/badge/PaperMC-1.20.6-green.svg)](https://papermc.io/)
+[![JitPack](https://jitpack.io/v/codeNoob2281/Floyd-Core.svg)](https://jitpack.io/#codeNoob2281/Floyd-Core)
+[![License](https://img.shields.io/badge/License-GPL%203.0-blue.svg)](LICENSE)
 
 ---
 
-**注意**：本项目目前处于开发阶段，API 可能会有变动。
+**🌐 Language / 语言**:
+[English](README.md) | [简体中文](README_zh.md)
+
+---
+
+基于 Spring Framework 6 的 PaperMC 插件开发框架。命令、权限、配置、国际化、数据库都由注解驱动接好，
+插件只需要写几个 Bean，不必再堆样板代码。
+
+**📖 完整文档：<https://codeNoob2281.github.io/Floyd-Core/>** · [English docs](https://codeNoob2281.github.io/Floyd-Core/en/)
+
+## ✨ 特性
+
+- 🍃 **核心很小** — 十几个类，读一遍源码就能上手
+- 🌱 **原生 Spring** — 就是普通的 `@Service` / `@Component`，依赖注入与 AOP 直接可用
+- ⌨️ **声明式命令** — `@SubCommandHandler` + `@SubCommandMapping` 自动完成注册、参数绑定与 Tab 补全
+- 🔒 **注解式权限** — `@RequiredPermission` 由 AspectJ 切面拦截，自动识别 `Player` 参数
+- 🌍 **内置国际化** — 语言文件可放 jar 内或数据目录，按 locale 逐级回退
+- 🗄️ **数据库与序列化** — HikariCP 连接池 + 轻量 SQL 构建器；ItemStack ⇄ Base64
+
+## 📋 环境要求
+
+| 项目 | 要求 |
+| --- | --- |
+| Java | 21 或更高 |
+| Maven | 3.6 或更高 |
+| 服务端 | PaperMC 1.20.6 或更高 |
+
+## 📦 引入依赖
+
+JitPack 直接从本仓库源码构建，公开仓库免认证。
+
+**Maven** —— 加到 `pom.xml`：
+
+```xml
+<repositories>
+    <repository>
+        <id>jitpack.io</id>
+        <url>https://jitpack.io</url>
+    </repository>
+</repositories>
+
+<dependency>
+    <groupId>com.github.codeNoob2281</groupId>
+    <artifactId>Floyd-Core</artifactId>
+    <version>1.0.6</version>
+</dependency>
+```
+
+**Gradle** —— 加到 `build.gradle`：
+
+```groovy
+repositories {
+    maven { url 'https://jitpack.io' }
+}
+
+dependencies {
+    implementation 'com.github.codeNoob2281:Floyd-Core:1.0.6'
+}
+```
+
+> ⚠️ 这是 JitPack 的坐标，不是本项目 `pom.xml` 里的那一套：`artifactId` 是仓库名 `Floyd-Core`（大小写敏感），
+> `version` 是不带 `v` 的发布版本号。顶部徽章显示的就是最新版本。
+
+Floyd-Core 是**库**：你的插件需要自己 shade Spring、AspectJ、HikariCP、ConfigMe。
+GitHub Packages、从源码安装以及 `maven-shade-plugin` 的配置见
+[安装与快速开始](https://codeNoob2281.github.io/Floyd-Core/guide/installation)。
+
+## 📚 文档
+
+- **指南** — [项目简介](https://codeNoob2281.github.io/Floyd-Core/guide/introduction) ·
+  [安装与快速开始](https://codeNoob2281.github.io/Floyd-Core/guide/installation) ·
+  [插件生命周期](https://codeNoob2281.github.io/Floyd-Core/guide/lifecycle) ·
+  [Spring 集成](https://codeNoob2281.github.io/Floyd-Core/guide/spring) ·
+  [配置管理](https://codeNoob2281.github.io/Floyd-Core/guide/configuration) ·
+  [国际化](https://codeNoob2281.github.io/Floyd-Core/guide/i18n) ·
+  [日志系统](https://codeNoob2281.github.io/Floyd-Core/guide/logging) ·
+  [构建与测试](https://codeNoob2281.github.io/Floyd-Core/guide/testing)
+- **模块** — [命令系统](https://codeNoob2281.github.io/Floyd-Core/modules/command) ·
+  [权限系统](https://codeNoob2281.github.io/Floyd-Core/modules/permission) ·
+  [数据库](https://codeNoob2281.github.io/Floyd-Core/modules/database) ·
+  [物品序列化](https://codeNoob2281.github.io/Floyd-Core/modules/inventory) ·
+  [工具与类型转换](https://codeNoob2281.github.io/Floyd-Core/modules/common)
+- **更多** — [实战剖析](https://codeNoob2281.github.io/Floyd-Core/example/floyd-backpack) ·
+  [注解速查](https://codeNoob2281.github.io/Floyd-Core/reference/annotations) ·
+  [API 索引](https://codeNoob2281.github.io/Floyd-Core/reference/api)
+
+## 🔨 构建与测试
+
+```bash
+mvn clean package          # 产物：target/floyd-core-{version}.jar
+mvn clean package -DskipTests
+mvn test
+```
+
+文档站源码在 `wiki/`，基于 VitePress 构建 —— 见 [wiki/README.md](wiki/README.md)。
+
+## 👨‍💻 作者
+
+- **floyd** ([codeNoob2281](https://github.com/codeNoob2281))
+
+## 📄 许可证
+
+GPL-3.0，详见 [LICENSE](LICENSE)。API 可能随版本变动，生产环境请锁定版本。
