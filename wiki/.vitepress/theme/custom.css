@@ -23,6 +23,12 @@
   border-top: 1px solid var(--vp-c-divider);
 }
 
+/* Code-group tabs already name the tool (Maven / Gradle); the language label
+   would only duplicate it in the top-right corner. */
+.vp-code-group .blocks [class*='language-'] > span.lang {
+  display: none;
+}
+
 /* Version tag rendered next to the navbar logo (see VersionBadge.vue) */
 .VPNavBarTitle {
   display: flex;

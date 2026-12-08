@@ -20,10 +20,6 @@ Artifacts:
 | `target/floyd-core-{version}.jar` | Main artifact (the library) |
 | `target/floyd-core-{version}-sources.jar` | Sources, produced by `maven-source-plugin` |
 
-::: tip About the fat jar
-The `-shaded.jar` mentioned in the README does not exist in the current `pom.xml`. Consumers must bundle dependencies themselves with `maven-shade-plugin` — see [Installation](/en/guide/installation#packaging).
-:::
-
 ## Testing
 
 ```bash

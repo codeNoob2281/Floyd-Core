@@ -11,28 +11,92 @@
 
 ## Adding the Dependency
 
-### Option 1: GitHub Packages
+Floyd-Core is a **library**, not a plugin you can drop into `plugins/`. Pick one of the two remote repositories below; installing from source is the fallback:
 
-Declare the repository in `pom.xml`:
+- **JitPack** (recommended): built straight from the GitHub source, no authentication for public repositories, follows the git tag.
+- **GitHub Packages**: pushed by CI when a release is published, needs a token, useful when you want frozen artifacts or an internal mirror.
 
-```xml
+### Option 1: JitPack
+
+::: code-group
+
+```xml [Maven]
+<repositories>
+    <repository>
+        <id>jitpack.io</id>
+        <url>https://jitpack.io</url>
+    </repository>
+</repositories>
+
+<dependency>
+    <groupId>com.github.codeNoob2281</groupId>
+    <artifactId>Floyd-Core</artifactId>
+    <version>{{version}}</version>
+</dependency>
+```
+
+```groovy [Gradle]
+repositories {
+    maven { url 'https://jitpack.io' }
+}
+
+dependencies {
+    implementation 'com.github.codeNoob2281:Floyd-Core:{{version}}'
+}
+```
+
+:::
+
+::: warning The coordinates are not the ones in pom.xml
+JitPack rewrites single-module Maven projects to `com.github.user:repo:tag`. Three things are easy to get wrong:
+
+- `groupId` is `com.github.codeNoob2281`, **not** `com.floyd.mc`;
+- `artifactId` is the repository name `Floyd-Core` and is **case sensitive** — `floyd-core` returns 404;
+- `version` is the latest stable release (currently `{{version}}`, the newest release tag, without `v`); to use unreleased code from `main`, depend on `main-SNAPSHOT` (JitPack builds it from the branch) or install from source.
+:::
+
+JitPack only starts building a version when it is first requested (30–60 seconds), so Maven may report `Could not find artifact` once — just retry. Watch the progress at `https://jitpack.io/com/github/codeNoob2281/Floyd-Core/{{version}}/build.log`.
+
+With Kotlin DSL use `repositories { maven("https://jitpack.io") }` and `implementation("com.github.codeNoob2281:Floyd-Core:{{version}}")`.
+
+### Option 2: GitHub Packages
+
+CI pushes the artifact to GitHub Packages when a release is published, and republishes the `-SNAPSHOT` version on every push to `main`. This uses the native Maven coordinates (`groupId` is `com.floyd.mc`), with the released version `{{version}}`:
+
+::: code-group
+
+```xml [Maven]
 <repositories>
     <repository>
         <id>github</id>
         <url>https://maven.pkg.github.com/codeNoob2281/Floyd-Core</url>
     </repository>
 </repositories>
-```
 
-Add the dependency:
-
-```xml
 <dependency>
     <groupId>com.floyd.mc</groupId>
     <artifactId>floyd-core</artifactId>
-    <version>1.0.7-SNAPSHOT</version>
+    <version>{{version}}</version>
 </dependency>
 ```
+
+```groovy [Gradle]
+repositories {
+    maven {
+        url = uri('https://maven.pkg.github.com/codeNoob2281/Floyd-Core')
+        credentials {
+            username = System.getenv('GITHUB_ACTOR')
+            password = System.getenv('GITHUB_TOKEN')
+        }
+    }
+}
+
+dependencies {
+    implementation 'com.floyd.mc:floyd-core:{{version}}'
+}
+```
+
+:::
 
 GitHub Packages requires authentication. Add a token with `read:packages` to `~/.m2/settings.xml`:
 
@@ -46,9 +110,13 @@ GitHub Packages requires authentication. Add a token with `read:packages` to `~/
 </servers>
 ```
 
-### Option 2: Local Install
+::: tip Using a snapshot
+A `-SNAPSHOT` is republished on every push to `main`. Enable `<snapshots><enabled>true</enabled></snapshots>` on the repository and build with `mvn -U` (Gradle: `--refresh-dependencies`), otherwise the local cache wins.
+:::
 
-Build from source and install into the local repository — handy when you work on the framework itself:
+### Installing from source
+
+When you work on the framework itself, build from source and install into the local repository:
 
 ```bash
 git clone https://github.com/codeNoob2281/Floyd-Core.git
@@ -56,7 +124,7 @@ cd Floyd-Core
 mvn clean install -DskipTests
 ```
 
-Then reference the same coordinates from your plugin.
+Then reference `com.floyd.mc:floyd-core`, with the version taken from `project.version` in `pom.xml` (the development line is a `-SNAPSHOT`).
 
 ## Packaging
 

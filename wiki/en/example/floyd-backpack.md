@@ -13,7 +13,7 @@ Floyd-Backpack is the framework's first real user — a complete player backpack
 | Root command | `/backpack` (alias `/bp`) |
 
 ::: tip Version note
-The project pins 1.0.6 while this repository is at 1.0.7-SNAPSHOT. The command and configuration APIs are identical; differences are internal refactors.
+The project is built against Floyd-Core 1.0.6; its command and configuration APIs match the current release, with differences confined to internal refactors.
 :::
 
 ## Layout

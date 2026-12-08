@@ -50,7 +50,7 @@ The framework is deliberately thin: it provides conventions, never business logi
 
 ## Versions and Compatibility
 
-- Current version: `1.0.7-SNAPSHOT`
+- Current version: {{version}}
 - Minimum server: PaperMC 1.20.6 (`paper-api:1.20.6-R0.1-SNAPSHOT`)
 - Build tooling: Maven 3.6+, JDK 21
 

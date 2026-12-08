@@ -50,7 +50,7 @@
 
 ## 版本与兼容性
 
-- 当前版本：`1.0.7-SNAPSHOT`
+- 当前版本：{{version}}
 - 最低服务端：PaperMC 1.20.6（`paper-api:1.20.6-R0.1-SNAPSHOT`）
 - 构建工具：Maven 3.6+、JDK 21
 
