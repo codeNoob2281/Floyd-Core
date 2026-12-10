@@ -115,4 +115,24 @@ public class SqlDialectTest {
         assertThrows(UnsupportedOperationException.class,
                 () -> SqlDialects.of(DatabaseType.MYSQL).generatedKeyReturning("`id`"));
     }
+
+    @Test
+    public void testInsertIgnore_MySqlUsesTheIgnoreKeyword() {
+        assertEquals("INSERT IGNORE INTO `t` (`a`) VALUES (?)",
+                SqlDialects.of(DatabaseType.MYSQL).insertIgnore("INSERT INTO `t` (`a`) VALUES (?)"));
+    }
+
+    @Test
+    public void testInsertIgnore_PostgresAndSqliteAppendDoNothing() {
+        assertEquals("INSERT INTO \"t\" (\"a\") VALUES (?) ON CONFLICT DO NOTHING",
+                SqlDialects.of(DatabaseType.PGSQL).insertIgnore("INSERT INTO \"t\" (\"a\") VALUES (?)"));
+        assertEquals("INSERT INTO \"t\" (\"a\") VALUES (?) ON CONFLICT DO NOTHING",
+                SqlDialects.of(DatabaseType.SQLITE).insertIgnore("INSERT INTO \"t\" (\"a\") VALUES (?)"));
+    }
+
+    @Test
+    public void testInsertIgnore_MySqlRejectsUnexpectedStatement() {
+        assertThrows(IllegalArgumentException.class,
+                () -> SqlDialects.of(DatabaseType.MYSQL).insertIgnore("REPLACE INTO `t` VALUES (?)"));
+    }
 }

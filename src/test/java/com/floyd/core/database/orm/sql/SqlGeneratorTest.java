@@ -101,6 +101,41 @@ public class SqlGeneratorTest {
     }
 
     @Test
+    public void testUpdate_WithExplicitColumnSubset() {
+        List<ColumnMeta> columns = List.of(backpack.requireColumn("level"), backpack.requireColumn("name"));
+
+        UpdatePlan plan = SqlGenerator.update(backpack, columns, mySql);
+
+        assertEquals("UPDATE `player_backpack` SET `level` = ?, `name` = ? WHERE `id` = ?", plan.sql());
+        assertEquals(List.of("level", "name"), plan.columns().stream().map(ColumnMeta::property).toList());
+    }
+
+    @Test
+    public void testUpdate_RejectsEmptyColumnList() {
+        assertThrows(IllegalArgumentException.class, () -> SqlGenerator.update(backpack, List.of(), mySql));
+    }
+
+    @Test
+    public void testInsertIgnore_MySqlPrefixesTheStatement() {
+        assertEquals("INSERT IGNORE INTO `player_home` (`id`, `owner`, `world`) VALUES (?, ?, ?)",
+                SqlGenerator.insertIgnore(home, mySql).sql());
+    }
+
+    @Test
+    public void testInsertIgnore_PostgresAppendsDoNothing() {
+        assertEquals("INSERT INTO \"player_home\" (\"id\", \"owner\", \"world\") VALUES (?, ?, ?)"
+                + " ON CONFLICT DO NOTHING", SqlGenerator.insertIgnore(home, postgreSql).sql());
+    }
+
+    @Test
+    public void testInsertIgnore_RejectsTableWithoutInsertableColumn() {
+        OrmException exception = assertThrows(OrmException.class,
+                () -> SqlGenerator.insertIgnore(emptyRow, mySql));
+
+        assertTrue(exception.getMessage().contains("no insertable column"));
+    }
+
+    @Test
     public void testDeleteById_BindsTheKey() {
         SqlAndParams sql = SqlGenerator.deleteById(backpack, 7L, mySql);
 

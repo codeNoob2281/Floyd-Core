@@ -42,4 +42,13 @@ public class MySqlDialect extends AbstractSqlDialect {
     public int maxParameters() {
         return MAX_PARAMETERS;
     }
+
+    @Override
+    public String insertIgnore(String baseInsertSql) {
+        if (!baseInsertSql.startsWith("INSERT INTO")) {
+            throw new IllegalArgumentException("MySQL insert ignore expects an INSERT INTO statement, got: "
+                    + baseInsertSql);
+        }
+        return "INSERT IGNORE INTO" + baseInsertSql.substring("INSERT INTO".length());
+    }
 }

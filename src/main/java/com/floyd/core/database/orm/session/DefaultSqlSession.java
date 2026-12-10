@@ -151,13 +151,23 @@ public final class DefaultSqlSession implements SqlSession {
     }
 
     @Override
+    public <T> T insertIgnore(T entity) {
+        EntityMeta<T> meta = metaOf(entity);
+        assignId(meta, entity);
+        InsertPlan plan = SqlGenerator.insertIgnore(meta, dialect);
+        try (PreparedStatement statement = connection.prepareStatement(plan.sql())) {
+            bindColumns(statement, plan.columns(), entity);
+            statement.executeUpdate();
+            return entity;
+        } catch (SQLException e) {
+            throw failure("insertIgnore", new SqlAndParams(plan.sql()), e);
+        }
+    }
+
+    @Override
     public <T> int updateById(T entity) {
         EntityMeta<T> meta = metaOf(entity);
-        Object id = meta.idValue(entity);
-        if (id == null) {
-            throw new OrmException("Entity " + meta.type().getName()
-                    + " has no primary key value, set it before calling updateById");
-        }
+        Object id = requireId(meta, entity);
         UpdatePlan plan = SqlGenerator.updateById(meta, dialect);
         try (PreparedStatement statement = connection.prepareStatement(plan.sql())) {
             int index = bindColumns(statement, plan.columns(), entity);
@@ -165,6 +175,26 @@ public final class DefaultSqlSession implements SqlSession {
             return statement.executeUpdate();
         } catch (SQLException e) {
             throw failure("updateById", new SqlAndParams(plan.sql()), e);
+        }
+    }
+
+    @Override
+    public <T> int updateSelective(T entity) {
+        EntityMeta<T> meta = metaOf(entity);
+        Object id = requireId(meta, entity);
+        List<ColumnMeta> columns = meta.updatableColumns().stream()
+                .filter(column -> column.read(entity) != null)
+                .toList();
+        if (columns.isEmpty()) {
+            return 0;
+        }
+        UpdatePlan plan = SqlGenerator.update(meta, columns, dialect);
+        try (PreparedStatement statement = connection.prepareStatement(plan.sql())) {
+            int index = bindColumns(statement, plan.columns(), entity);
+            bind(meta.idColumn(), statement, index, id);
+            return statement.executeUpdate();
+        } catch (SQLException e) {
+            throw failure("updateSelective", new SqlAndParams(plan.sql()), e);
         }
     }
 
@@ -354,6 +384,15 @@ public final class DefaultSqlSession implements SqlSession {
         @SuppressWarnings("unchecked")
         EntityMeta<T> meta = (EntityMeta<T>) metaRegistry.require(entity.getClass());
         return meta;
+    }
+
+    private <T> Object requireId(EntityMeta<T> meta, T entity) {
+        Object id = meta.idValue(entity);
+        if (id == null) {
+            throw new OrmException("Entity " + meta.type().getName()
+                    + " has no primary key value, set it before updating");
+        }
+        return id;
     }
 
     private <T> void assignId(EntityMeta<T> meta, T entity) {

@@ -28,6 +28,7 @@ import java.util.UUID;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.anyInt;
@@ -235,6 +236,64 @@ public class SqlSessionTest extends BaseTest {
             OrmException exception = assertThrows(OrmException.class, () -> session.updateById(backpack));
             assertTrue(exception.getMessage().contains("no primary key value"));
         }
+    }
+
+    @Test
+    public void testUpdateSelective_BindsOnlyNonNullColumns() throws SQLException {
+        TestEntities.Backpack backpack = new TestEntities.Backpack();
+        backpack.setId(9L);
+        backpack.setName("renamed");
+        backpack.setLevel(5);
+
+        try (SqlSession session = factory.openSession()) {
+            assertEquals(1, session.updateSelective(backpack));
+        }
+
+        ArgumentCaptor<String> sql = ArgumentCaptor.forClass(String.class);
+        verify(connection).prepareStatement(sql.capture());
+        assertEquals("UPDATE `player_backpack` SET `name` = ?, `level` = ?, `locked` = ? WHERE `id` = ?",
+                sql.getValue());
+        verify(statement).setString(1, "renamed");
+        verify(statement).setInt(2, 5);
+        verify(statement).setObject(3, 0);
+        verify(statement).setLong(4, 9L);
+    }
+
+    @Test
+    public void testUpdateSelective_ReturnsZeroWhenNothingCanBeUpdated() throws SQLException {
+        TestEntities.Token token = new TestEntities.Token();
+        token.setId(UUID.randomUUID());
+
+        try (SqlSession session = factory.openSession()) {
+            assertEquals(0, session.updateSelective(token));
+        }
+
+        verify(statement, never()).executeUpdate();
+    }
+
+    @Test
+    public void testUpdateSelective_RejectsEntityWithoutKey() {
+        TestEntities.Backpack backpack = new TestEntities.Backpack();
+
+        try (SqlSession session = factory.openSession()) {
+            assertThrows(OrmException.class, () -> session.updateSelective(backpack));
+        }
+    }
+
+    @Test
+    public void testInsertIgnore_DoesNotReadGeneratedKeys() throws SQLException {
+        TestEntities.Backpack backpack = new TestEntities.Backpack();
+        backpack.setName("conflicting");
+
+        try (SqlSession session = factory.openSession()) {
+            assertSame(backpack, session.insertIgnore(backpack));
+        }
+
+        ArgumentCaptor<String> sql = ArgumentCaptor.forClass(String.class);
+        verify(connection).prepareStatement(sql.capture());
+        assertTrue(sql.getValue().startsWith("INSERT IGNORE INTO `player_backpack`"));
+        verify(statement, never()).getGeneratedKeys();
+        assertNull(backpack.getId());
     }
 
     @Test

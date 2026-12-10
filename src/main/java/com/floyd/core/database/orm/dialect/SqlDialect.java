@@ -101,4 +101,18 @@ public interface SqlDialect {
     default String generatedKeyReturning(String quotedIdColumn) {
         throw new UnsupportedOperationException(type() + " does not support RETURNING");
     }
+
+    /**
+     * Turns an {@code INSERT} into a statement that silently skips a row conflicting with an
+     * existing one, without updating it.
+     * <p>
+     * PostgreSQL and SQLite append {@code ON CONFLICT DO NOTHING}; MySQL needs the
+     * {@code INSERT IGNORE} prefix and overrides this method.
+     *
+     * @param baseInsertSql the statement built by the ORM
+     * @return the statement that ignores conflicts
+     */
+    default String insertIgnore(String baseInsertSql) {
+        return baseInsertSql + " ON CONFLICT DO NOTHING";
+    }
 }

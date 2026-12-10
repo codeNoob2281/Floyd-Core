@@ -79,6 +79,18 @@ public interface SqlSession extends AutoCloseable {
     <T> T insert(T entity);
 
     /**
+     * Inserts an entity, silently skipping it when a row with the same unique key already exists.
+     * <p>
+     * The conflicting row is never overwritten. Auto generated keys are not read back, so an
+     * entity using {@code IdStrategy.AUTO} keeps a {@code null} id after the call.
+     *
+     * @param entity the entity
+     * @param <T>    the entity type
+     * @return the same entity
+     */
+    <T> T insertIgnore(T entity);
+
+    /**
      * Updates every updatable column of an entity by primary key.
      *
      * @param entity the entity, its primary key must be set
@@ -86,6 +98,19 @@ public interface SqlSession extends AutoCloseable {
      * @return the number of affected rows, {@code 0} when the row is gone
      */
     <T> int updateById(T entity);
+
+    /**
+     * Updates only the fields that are not {@code null} by primary key.
+     * <p>
+     * Primitive fields can never be {@code null}, so they are always written; use wrapper types
+     * when a field must be left untouched. Fields left {@code null} keep their stored value, which
+     * makes this the safe choice when several callers update different columns of the same row.
+     *
+     * @param entity the entity, its primary key must be set
+     * @param <T>    the entity type
+     * @return the number of affected rows, {@code 0} when there is nothing to write
+     */
+    <T> int updateSelective(T entity);
 
     /**
      * Deletes an entity by primary key.

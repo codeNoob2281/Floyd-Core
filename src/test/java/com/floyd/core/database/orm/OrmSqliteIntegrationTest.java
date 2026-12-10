@@ -397,6 +397,70 @@ public class OrmSqliteIntegrationTest extends BaseTest {
         }
     }
 
+    @Test
+    public void testUpdateSelective_LeavesNullFieldsUntouched() {
+        UUID owner = UUID.randomUUID();
+        TestEntities.Backpack backpack = backpack(owner, "keep", 3, false);
+        try (SqlSession session = factory.openSession()) {
+            session.insert(backpack);
+        }
+
+        try (SqlSession session = factory.openSession()) {
+            TestEntities.Backpack loaded = session.selectById(TestEntities.Backpack.class, backpack.getId());
+            loaded.setName(null);
+            loaded.setOwner(null);
+            loaded.setLevel(9);
+            assertEquals(1, session.updateSelective(loaded));
+        }
+
+        try (SqlSession session = factory.openSession()) {
+            TestEntities.Backpack reloaded = session.selectById(TestEntities.Backpack.class, backpack.getId());
+            assertEquals("keep", reloaded.getName());
+            assertEquals(owner, reloaded.getOwner());
+            assertEquals(9, reloaded.getLevel());
+        }
+    }
+
+    @Test
+    public void testUpdateById_StillWritesNullFields() {
+        TestEntities.Backpack backpack = backpack(UUID.randomUUID(), "clear-me", 3, false);
+        try (SqlSession session = factory.openSession()) {
+            session.insert(backpack);
+        }
+
+        try (SqlSession session = factory.openSession()) {
+            TestEntities.Backpack loaded = session.selectById(TestEntities.Backpack.class, backpack.getId());
+            loaded.setName(null);
+            assertEquals(1, session.updateById(loaded));
+        }
+
+        try (SqlSession session = factory.openSession()) {
+            assertNull(session.selectById(TestEntities.Backpack.class, backpack.getId()).getName());
+        }
+    }
+
+    @Test
+    public void testInsertIgnore_SkipsTheConflictingRow() {
+        TestEntities.Home first = new TestEntities.Home();
+        first.setId(888L);
+        first.setOwner(UUID.randomUUID());
+        first.setWorld("first");
+        TestEntities.Home conflicting = new TestEntities.Home();
+        conflicting.setId(888L);
+        conflicting.setOwner(UUID.randomUUID());
+        conflicting.setWorld("second");
+
+        try (SqlSession session = factory.openSession()) {
+            session.insert(first);
+            session.insertIgnore(conflicting);
+        }
+
+        try (SqlSession session = factory.openSession()) {
+            assertEquals(1L, session.count(TestEntities.Home.class, null));
+            assertEquals("first", session.selectById(TestEntities.Home.class, 888L).getWorld());
+        }
+    }
+
     private TestEntities.Backpack insertBackpack(int level) {
         TestEntities.Backpack backpack = backpack(UUID.randomUUID(), "backpack-" + level, level, false);
         try (SqlSession session = factory.openSession()) {

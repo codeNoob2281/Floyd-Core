@@ -102,6 +102,23 @@ public final class SqlGenerator {
     }
 
     /**
+     * Builds an {@code INSERT ... ON CONFLICT DO NOTHING}, which skips a conflicting row instead
+     * of failing or overwriting it.
+     *
+     * @param meta    the entity metadata
+     * @param dialect the active dialect
+     * @return the statement and the columns to bind
+     */
+    public static InsertPlan insertIgnore(EntityMeta<?> meta, SqlDialect dialect) {
+        InsertPlan insert = insert(meta, dialect);
+        if (insert.columns().isEmpty()) {
+            throw new OrmException("Entity " + meta.type().getName()
+                    + " has no insertable column besides the generated key, insertIgnore needs at least one");
+        }
+        return new InsertPlan(dialect.insertIgnore(insert.sql()), insert.columns());
+    }
+
+    /**
      * Builds an {@code INSERT ... ON CONFLICT} keyed on the primary key.
      *
      * @param meta    the entity metadata
@@ -129,16 +146,28 @@ public final class SqlGenerator {
     }
 
     /**
-     * Builds an {@code UPDATE} by primary key.
+     * Builds an {@code UPDATE} by primary key writing every updatable column.
      *
      * @param meta    the entity metadata
      * @param dialect the active dialect
      * @return the statement and the columns to bind before the key
      */
     public static UpdatePlan updateById(EntityMeta<?> meta, SqlDialect dialect) {
-        List<ColumnMeta> columns = meta.updatableColumns();
-        if (columns.isEmpty()) {
-            throw new OrmException("Entity " + meta.type().getName() + " has no updatable column");
+        return update(meta, meta.updatableColumns(), dialect);
+    }
+
+    /**
+     * Builds an {@code UPDATE} by primary key writing only the given columns, used by selective
+     * updates where {@code null} fields must be left untouched.
+     *
+     * @param meta    the entity metadata
+     * @param columns the columns to write, must not be empty
+     * @param dialect the active dialect
+     * @return the statement and the columns to bind before the key
+     */
+    public static UpdatePlan update(EntityMeta<?> meta, List<ColumnMeta> columns, SqlDialect dialect) {
+        if (columns == null || columns.isEmpty()) {
+            throw new IllegalArgumentException("An update needs at least one column");
         }
         String assignments = columns.stream()
                 .map(column -> dialect.quote(column.columnName()) + " = ?")
