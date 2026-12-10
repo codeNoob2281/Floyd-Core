@@ -238,6 +238,23 @@ public class OrmSqliteIntegrationTest extends BaseTest {
     }
 
     @Test
+    public void testBatchInsert_IsAtomicWhenAStatementFails() {
+        TestEntities.Home first = new TestEntities.Home();
+        first.setId(777L);
+        first.setOwner(UUID.randomUUID());
+        first.setWorld("duplicate");
+        TestEntities.Home second = new TestEntities.Home();
+        second.setId(777L);
+        second.setOwner(UUID.randomUUID());
+        second.setWorld("duplicate");
+
+        try (SqlSession session = factory.openSession()) {
+            assertThrows(RuntimeException.class, () -> session.batchInsert(List.of(first, second)));
+            assertEquals(0L, session.count(TestEntities.Home.class, null));
+        }
+    }
+
+    @Test
     public void testUuidPrimaryKey_RoundTrips() {
         TestEntities.Token token = new TestEntities.Token();
         token.setValue("secret");

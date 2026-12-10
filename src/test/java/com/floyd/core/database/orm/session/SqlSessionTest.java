@@ -275,7 +275,37 @@ public class SqlSessionTest extends BaseTest {
 
         verify(statement, times(5)).addBatch();
         verify(statement, times(3)).executeBatch();
+        verify(connection).setAutoCommit(false);
+        verify(connection).commit();
+        verify(connection, times(2)).setAutoCommit(true);
         homes.forEach(home -> assertNotNull(home.getId()));
+    }
+
+    @Test
+    public void testBatchInsert_DoesNotCommitInsideAnExistingTransaction() throws SQLException {
+        when(connection.getAutoCommit()).thenReturn(false);
+        when(statement.executeBatch()).thenReturn(new int[]{1});
+        List<TestEntities.Home> homes = List.of(new TestEntities.Home());
+
+        try (SqlSession session = factory.openSession(false)) {
+            session.batchInsert(homes);
+        }
+
+        verify(connection, never()).commit();
+    }
+
+    @Test
+    public void testBatchInsert_RollsBackWhenTheBatchFails() throws SQLException {
+        when(statement.executeBatch()).thenThrow(new SQLException("constraint failed"));
+        List<TestEntities.Home> homes = List.of(new TestEntities.Home());
+
+        try (SqlSession session = factory.openSession()) {
+            assertThrows(OrmException.class, () -> session.batchInsert(homes));
+        }
+
+        verify(connection).rollback();
+        verify(connection, never()).commit();
+        verify(connection, times(2)).setAutoCommit(true);
     }
 
     @Test

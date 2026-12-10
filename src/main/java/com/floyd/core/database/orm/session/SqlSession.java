@@ -110,6 +110,10 @@ public interface SqlSession extends AutoCloseable {
     /**
      * Inserts entities in batches using a single statement.
      * <p>
+     * In auto commit mode the whole batch runs inside one transaction, so it is atomic and avoids
+     * one commit per row (on SQLite that difference is two orders of magnitude). Inside an
+     * existing transaction it simply joins it.
+     * <p>
      * Auto generated keys are not read back in batch mode; assign the key beforehand with
      * {@code IdStrategy.UUID} or {@code IdStrategy.SNOWFLAKE} when the key is needed afterwards.
      *

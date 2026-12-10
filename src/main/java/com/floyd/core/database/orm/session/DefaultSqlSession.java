@@ -207,6 +207,35 @@ public final class DefaultSqlSession implements SqlSession {
         }
         InsertPlan plan = SqlGenerator.insert(meta, dialect);
         int chunkSize = chunkSize(plan.columns().size());
+        try {
+            boolean ownTransaction = connection.getAutoCommit();
+            if (ownTransaction) {
+                // Without a transaction every batched statement commits on its own, which is
+                // orders of magnitude slower on databases that fsync per commit (SQLite)
+                connection.setAutoCommit(false);
+            }
+            try {
+                int affected = executeBatches(plan, chunkSize, entities);
+                if (ownTransaction) {
+                    connection.commit();
+                }
+                return affected;
+            } catch (SQLException e) {
+                if (ownTransaction) {
+                    rollbackQuietly(e);
+                }
+                throw e;
+            } finally {
+                if (ownTransaction) {
+                    restoreAutoCommit();
+                }
+            }
+        } catch (SQLException e) {
+            throw failure("batchInsert", new SqlAndParams(plan.sql()), e);
+        }
+    }
+
+    private <T> int executeBatches(InsertPlan plan, int chunkSize, List<T> entities) throws SQLException {
         int affected = 0;
         try (PreparedStatement statement = connection.prepareStatement(plan.sql())) {
             int pending = 0;
@@ -222,9 +251,23 @@ public final class DefaultSqlSession implements SqlSession {
             if (pending > 0) {
                 affected += sum(statement.executeBatch());
             }
-            return affected;
+        }
+        return affected;
+    }
+
+    private void rollbackQuietly(SQLException cause) {
+        try {
+            connection.rollback();
+        } catch (SQLException rollbackFailure) {
+            cause.addSuppressed(rollbackFailure);
+        }
+    }
+
+    private void restoreAutoCommit() {
+        try {
+            connection.setAutoCommit(true);
         } catch (SQLException e) {
-            throw failure("batchInsert", new SqlAndParams(plan.sql()), e);
+            logger.warn("Failed to restore auto commit after a batch insert: {}", e.getMessage());
         }
     }
 
