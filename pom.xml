@@ -19,6 +19,7 @@
         <dependencies.junit.platform.version>1.11.0</dependencies.junit.platform.version>
         <dependencies.mockito.version>5.21.0</dependencies.mockito.version>
         <dependencies.sqlite.version>3.44.1.0</dependencies.sqlite.version>
+        <dependencies.slf4j.version>1.7.36</dependencies.slf4j.version>
         <dependencies.paper-api.version>1.20.6-R0.1-SNAPSHOT</dependencies.paper-api.version>
     </properties>
 
@@ -124,6 +125,11 @@
                 </exclusion>
             </exclusions>
         </dependency>
+        <!--
+            No slf4j dependency on purpose: the project ships its own logger
+            (com.floyd.core.logging) and its own {} formatter (LogMessageFormatter).
+            A library must not force a binding on the host plugin.
+        -->
         <dependency>
             <groupId>org.junit.jupiter</groupId>
             <artifactId>junit-jupiter</artifactId>
@@ -146,6 +152,18 @@
             <groupId>org.xerial</groupId>
             <artifactId>sqlite-jdbc</artifactId>
             <version>${dependencies.sqlite.version}</version>
+            <scope>test</scope>
+        </dependency>
+        <!--
+            This project does not use slf4j itself, but HikariCP, paper-api and the sqlite driver
+            bring slf4j-api and initialize it. Tests have no binding, which makes slf4j 1.7 print
+            "Failed to load class org.slf4j.impl.StaticLoggerBinder". NOP silences it for tests only;
+            nothing is bundled into the published jar, the host plugin owns the binding.
+        -->
+        <dependency>
+            <groupId>org.slf4j</groupId>
+            <artifactId>slf4j-nop</artifactId>
+            <version>${dependencies.slf4j.version}</version>
             <scope>test</scope>
         </dependency>
         <dependency>

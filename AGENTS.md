@@ -73,7 +73,9 @@ Floyd-Core 是 **Minecraft 插件开发框架**（库，不是可独立运行的
 
 ### 测试框架
 
-**依赖**：JUnit 5.11.0 + Mockito 5.21.0（无 `spring-test` 模块），surefire 3.2.5，测试期额外依赖 SQLite 驱动。
+**依赖**：JUnit 5.11.0 + Mockito 5.21.0（无 `spring-test` 模块），surefire 3.2.5，测试期额外依赖 SQLite 驱动与 `slf4j-nop`。
+
+日志完全自带：`com.floyd.core.logging` 实现日志门面，`com.floyd.core.common.util.LogMessageFormatter` 负责 `{}` 占位符格式化（`{}`、`\{}` 转义、数组深打印、末尾 `Throwable` 提取）。**库本身不依赖 slf4j，也不打包任何 binding**。`slf4j-nop` 仅测期使用：HikariCP、paper-api、sqlite 驱动会间接引入 `slf4j-api` 并初始化它，测试环境无绑定时会打印 `Failed to load class org.slf4j.impl.StaticLoggerBinder`。
 
 **两层基类**：
 
