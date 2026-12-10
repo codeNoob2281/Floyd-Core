@@ -44,4 +44,9 @@ public class BooleanTypeHandler implements TypeHandler<Boolean> {
     public int sqlType() {
         return Types.BOOLEAN;
     }
+
+    @Override
+    public Object toParameter(Boolean value, SqlDialect dialect) {
+        return value == null ? null : dialect.bindBoolean(value);
+    }
 }

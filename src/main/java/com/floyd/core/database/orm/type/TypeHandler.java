@@ -44,4 +44,21 @@ public interface TypeHandler<T> {
      * @return the JDBC type
      */
     int sqlType();
+
+    /**
+     * Converts a value into the object bound to a statement when the ORM binds a parameter
+     * outside the entity mapping, for example a condition value.
+     * <p>
+     * Entity writes go through {@link #write} and do not need this method. Condition values are
+     * bound with {@link java.sql.PreparedStatement#setObject(int, Object)}, so types such as
+     * {@link java.util.UUID} or {@link java.time.Instant} must be converted here, otherwise a
+     * driver may store a different representation and the comparison silently matches nothing.
+     *
+     * @param value   the value to convert, may be {@code null}
+     * @param dialect the active dialect, used for values such as booleans
+     * @return the value bound to the statement
+     */
+    default Object toParameter(T value, SqlDialect dialect) {
+        return value;
+    }
 }

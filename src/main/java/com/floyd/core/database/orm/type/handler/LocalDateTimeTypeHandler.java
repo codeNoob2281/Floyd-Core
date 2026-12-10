@@ -36,4 +36,9 @@ public class LocalDateTimeTypeHandler implements TypeHandler<LocalDateTime> {
     public int sqlType() {
         return Types.TIMESTAMP;
     }
+
+    @Override
+    public Object toParameter(LocalDateTime value, SqlDialect dialect) {
+        return value == null ? null : Timestamp.valueOf(value);
+    }
 }

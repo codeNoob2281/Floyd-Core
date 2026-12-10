@@ -59,4 +59,12 @@ public class EnumTypeHandler<E extends Enum<E>> implements TypeHandler<E> {
     public int sqlType() {
         return storage == EnumType.ORDINAL ? Types.INTEGER : Types.VARCHAR;
     }
+
+    @Override
+    public Object toParameter(E value, SqlDialect dialect) {
+        if (value == null) {
+            return null;
+        }
+        return storage == EnumType.ORDINAL ? value.ordinal() : value.name();
+    }
 }

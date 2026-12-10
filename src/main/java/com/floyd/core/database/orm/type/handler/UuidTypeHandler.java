@@ -49,4 +49,9 @@ public class UuidTypeHandler implements TypeHandler<UUID> {
     public int sqlType() {
         return Types.VARCHAR;
     }
+
+    @Override
+    public Object toParameter(UUID value, SqlDialect dialect) {
+        return value == null ? null : value.toString();
+    }
 }

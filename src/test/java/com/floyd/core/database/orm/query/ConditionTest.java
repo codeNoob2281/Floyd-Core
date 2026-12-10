@@ -9,6 +9,9 @@ import com.floyd.core.database.orm.meta.EntityMetaRegistry;
 import com.floyd.core.database.orm.support.TestEntities;
 import org.junit.jupiter.api.Test;
 
+import java.sql.Timestamp;
+import java.time.Instant;
+import java.util.Arrays;
 import java.util.List;
 import java.util.UUID;
 
@@ -95,7 +98,7 @@ public class ConditionTest {
                 .toSql(meta, mySql);
 
         assertEquals("`owner` = ? AND `level` >= ?", sql.sql());
-        assertArrayEquals(new Object[]{owner, 5}, sql.params());
+        assertArrayEquals(new Object[]{owner.toString(), 5}, sql.params());
     }
 
     @Test
@@ -119,7 +122,7 @@ public class ConditionTest {
                 .toSql(meta, mySql);
 
         assertEquals("`level` = ? OR (`name` = ? AND `locked` = ?)", sql.sql());
-        assertArrayEquals(new Object[]{1, "a", true}, sql.params());
+        assertArrayEquals(new Object[]{1, "a", 1}, sql.params());
     }
 
     @Test
@@ -172,6 +175,54 @@ public class ConditionTest {
     @Test
     public void testRaw_RejectsBlankFragment() {
         assertThrows(IllegalArgumentException.class, () -> Condition.where(TestEntities.Backpack.class).raw("  "));
+    }
+
+    @Test
+    public void testEq_ConvertsUuidToCanonicalString() {
+        UUID owner = UUID.randomUUID();
+
+        SqlAndParams sql = Condition.where(TestEntities.Backpack.class)
+                .eq(TestEntities.Backpack::getOwner, owner)
+                .toSql(meta, mySql);
+
+        assertArrayEquals(new Object[]{owner.toString()}, sql.params());
+    }
+
+    @Test
+    public void testEq_ConvertsEnumToItsName() {
+        EntityMeta<TestEntities.StateRow> stateMeta = registry.require(TestEntities.StateRow.class);
+
+        SqlAndParams sql = Condition.where(TestEntities.StateRow.class)
+                .eq(TestEntities.StateRow::getState, TestEntities.Switch.ON)
+                .toSql(stateMeta, mySql);
+
+        assertArrayEquals(new Object[]{"ON"}, sql.params());
+    }
+
+    @Test
+    public void testEq_ConvertsInstantToTimestamp() {
+        Instant createdAt = Instant.parse("2026-12-10T08:00:00Z");
+
+        SqlAndParams sql = Condition.where(TestEntities.Backpack.class)
+                .eq(TestEntities.Backpack::getCreatedAt, createdAt)
+                .toSql(meta, mySql);
+
+        assertEquals(Timestamp.from(createdAt), sql.params()[0]);
+    }
+
+    @Test
+    public void testEq_RejectsNullValue() {
+        IllegalArgumentException exception = assertThrows(IllegalArgumentException.class,
+                () -> Condition.where(TestEntities.Backpack.class).eq(TestEntities.Backpack::getName, null));
+
+        assertTrue(exception.getMessage().contains("isNull"));
+    }
+
+    @Test
+    public void testIn_RejectsNullElement() {
+        assertThrows(IllegalArgumentException.class,
+                () -> Condition.where(TestEntities.Backpack.class)
+                        .in(TestEntities.Backpack::getName, Arrays.asList("a", null)));
     }
 }
 

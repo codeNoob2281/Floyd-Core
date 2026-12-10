@@ -181,6 +181,41 @@ public class TypeHandlerTest {
         verify(statement).setNull(1, Types.VARCHAR);
     }
 
+    @Test
+    public void testToParameter_ConvertsUuidToCanonicalString() {
+        UUID id = UUID.randomUUID();
+
+        assertEquals(id.toString(), new UuidTypeHandler().toParameter(id, mySql));
+    }
+
+    @Test
+    public void testToParameter_ConvertsInstantToTimestamp() {
+        Instant instant = Instant.parse("2026-12-10T08:00:00Z");
+
+        assertEquals(Timestamp.from(instant), new InstantTypeHandler().toParameter(instant, mySql));
+    }
+
+    @Test
+    public void testToParameter_ConvertsEnumByNameAndOrdinal() {
+        assertEquals("OFF", new EnumTypeHandler<>(Switch.class, EnumType.NAME).toParameter(Switch.OFF, mySql));
+        assertEquals(1, new EnumTypeHandler<>(Switch.class, EnumType.ORDINAL).toParameter(Switch.OFF, mySql));
+    }
+
+    @Test
+    public void testToParameter_ConvertsBooleanThroughTheDialect() {
+        assertEquals(1, new BooleanTypeHandler().toParameter(true, mySql));
+        assertEquals(true, new BooleanTypeHandler().toParameter(true, postgreSql));
+    }
+
+    @Test
+    public void testToParameter_ConvertsThroughTheConverterThenDelegates() {
+        ConvertedTypeHandler<String, String> handler =
+                new ConvertedTypeHandler<>(new UppercaseConverter(), new StringTypeHandler());
+
+        assertEquals("FLOYD", handler.toParameter("floyd", mySql));
+        assertNull(handler.toParameter(null, mySql));
+    }
+
     private enum Switch {
         ON, OFF
     }

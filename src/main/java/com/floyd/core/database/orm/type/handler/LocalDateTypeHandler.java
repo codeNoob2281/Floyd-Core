@@ -35,4 +35,9 @@ public class LocalDateTypeHandler implements TypeHandler<LocalDate> {
     public int sqlType() {
         return Types.DATE;
     }
+
+    @Override
+    public Object toParameter(LocalDate value, SqlDialect dialect) {
+        return value == null ? null : java.sql.Date.valueOf(value);
+    }
 }

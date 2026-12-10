@@ -45,4 +45,12 @@ public class ConvertedTypeHandler<A, B> implements TypeHandler<A> {
     public int sqlType() {
         return delegate.sqlType();
     }
+
+    @Override
+    public Object toParameter(A value, SqlDialect dialect) {
+        if (value == null) {
+            return null;
+        }
+        return delegate.toParameter(converter.toDatabase(value), dialect);
+    }
 }

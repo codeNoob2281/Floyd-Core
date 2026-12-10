@@ -35,4 +35,9 @@ public class InstantTypeHandler implements TypeHandler<Instant> {
     public int sqlType() {
         return Types.TIMESTAMP;
     }
+
+    @Override
+    public Object toParameter(Instant value, SqlDialect dialect) {
+        return value == null ? null : Timestamp.from(value);
+    }
 }

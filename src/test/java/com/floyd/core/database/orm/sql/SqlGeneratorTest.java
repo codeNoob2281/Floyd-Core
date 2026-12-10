@@ -54,7 +54,7 @@ public class SqlGeneratorTest {
 
         assertEquals("SELECT `id`, `owner`, `name`, `level`, `locked`, `created_at` FROM `player_backpack`"
                 + " WHERE `owner` = ? ORDER BY `id` DESC", sql.sql());
-        assertArrayEquals(new Object[]{owner}, sql.params());
+        assertArrayEquals(new Object[]{owner.toString()}, sql.params());
     }
 
     @Test

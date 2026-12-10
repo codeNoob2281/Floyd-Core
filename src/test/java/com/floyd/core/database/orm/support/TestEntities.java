@@ -187,4 +187,38 @@ public final class TestEntities {
             this.name = name;
         }
     }
+
+    /**
+     * Enum column, stored by name.
+     */
+    @Table("state_row")
+    public static class StateRow {
+
+        @Id
+        private Long id;
+        private Switch state;
+
+        public Long getId() {
+            return id;
+        }
+
+        public void setId(Long id) {
+            this.id = id;
+        }
+
+        public Switch getState() {
+            return state;
+        }
+
+        public void setState(Switch state) {
+            this.state = state;
+        }
+    }
+
+    /**
+     * Enum used by {@link StateRow}.
+     */
+    public enum Switch {
+        ON, OFF
+    }
 }

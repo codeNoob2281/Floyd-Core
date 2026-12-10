@@ -347,6 +347,39 @@ public class OrmSqliteIntegrationTest extends BaseTest {
         }
     }
 
+    @Test
+    public void testSelectList_MatchesUuidColumn() {
+        UUID owner = UUID.randomUUID();
+        TestEntities.Backpack backpack = backpack(owner, "uuid-match", 1, false);
+        try (SqlSession session = factory.openSession()) {
+            session.insert(backpack);
+        }
+
+        try (SqlSession session = factory.openSession()) {
+            List<TestEntities.Backpack> rows = session.selectList(TestEntities.Backpack.class,
+                    Condition.where(TestEntities.Backpack.class).eq(TestEntities.Backpack::getOwner, owner));
+
+            assertEquals(1, rows.size());
+            assertEquals(backpack.getId(), rows.getFirst().getId());
+        }
+    }
+
+    @Test
+    public void testSelectList_MatchesInstantColumn() {
+        TestEntities.Backpack backpack = backpack(UUID.randomUUID(), "instant-match", 1, false);
+        try (SqlSession session = factory.openSession()) {
+            session.insert(backpack);
+        }
+
+        try (SqlSession session = factory.openSession()) {
+            List<TestEntities.Backpack> rows = session.selectList(TestEntities.Backpack.class,
+                    Condition.where(TestEntities.Backpack.class)
+                            .eq(TestEntities.Backpack::getCreatedAt, backpack.getCreatedAt()));
+
+            assertEquals(1, rows.size());
+        }
+    }
+
     private TestEntities.Backpack insertBackpack(int level) {
         TestEntities.Backpack backpack = backpack(UUID.randomUUID(), "backpack-" + level, level, false);
         try (SqlSession session = factory.openSession()) {

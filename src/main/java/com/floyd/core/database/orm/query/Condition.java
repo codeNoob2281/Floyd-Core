@@ -3,12 +3,15 @@ package com.floyd.core.database.orm.query;
 import com.floyd.core.database.orm.dialect.SqlAndParams;
 import com.floyd.core.database.orm.dialect.SqlDialect;
 import com.floyd.core.database.orm.exception.EntityMappingException;
+import com.floyd.core.database.orm.meta.ColumnMeta;
 import com.floyd.core.database.orm.meta.EntityMeta;
+import com.floyd.core.database.orm.type.TypeHandler;
 
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.List;
+import java.util.Objects;
 import java.util.stream.Collectors;
 
 /**
@@ -125,12 +128,17 @@ public final class Condition<T> {
     }
 
     public Condition<T> between(SFunction<T, ?> property, Object low, Object high) {
-        return add(new Between(LambdaMetadata.resolve(property), low, high));
+        LambdaMetadata.LambdaReference reference = LambdaMetadata.resolve(property);
+        if (low == null || high == null) {
+            throw new IllegalArgumentException("Between bounds for '" + reference.property()
+                    + "' must not be null");
+        }
+        return add(new Between(reference, low, high));
     }
 
     public Condition<T> in(SFunction<T, ?> property, Collection<?> values) {
-        return add(new InList(LambdaMetadata.resolve(property),
-                values == null ? List.of() : new ArrayList<>(values), false));
+        LambdaMetadata.LambdaReference reference = LambdaMetadata.resolve(property);
+        return add(new InList(reference, valuesOf(values, reference), false));
     }
 
     public Condition<T> in(SFunction<T, ?> property, Object... values) {
@@ -138,8 +146,8 @@ public final class Condition<T> {
     }
 
     public Condition<T> notIn(SFunction<T, ?> property, Collection<?> values) {
-        return add(new InList(LambdaMetadata.resolve(property),
-                values == null ? List.of() : new ArrayList<>(values), true));
+        LambdaMetadata.LambdaReference reference = LambdaMetadata.resolve(property);
+        return add(new InList(reference, valuesOf(values, reference), true));
     }
 
     public Condition<T> notIn(SFunction<T, ?> property, Object... values) {
@@ -211,7 +219,24 @@ public final class Condition<T> {
     }
 
     private static <T> Comparison comparison(SFunction<T, ?> property, String operator, Object value) {
-        return new Comparison(LambdaMetadata.resolve(property), operator, value);
+        LambdaMetadata.LambdaReference reference = LambdaMetadata.resolve(property);
+        if (value == null) {
+            throw new IllegalArgumentException("Value for '" + reference.property()
+                    + "' must not be null, use isNull or isNotNull instead");
+        }
+        return new Comparison(reference, operator, value);
+    }
+
+    private static List<Object> valuesOf(Collection<?> values, LambdaMetadata.LambdaReference reference) {
+        if (values == null || values.isEmpty()) {
+            return List.of();
+        }
+        List<Object> copy = new ArrayList<>(values);
+        if (copy.stream().anyMatch(Objects::isNull)) {
+            throw new IllegalArgumentException("IN values for '" + reference.property()
+                    + "' must not contain null");
+        }
+        return copy;
     }
 
     private String render(RenderContext context) {
@@ -243,16 +268,26 @@ public final class Condition<T> {
             this.dialect = dialect;
         }
 
-        private String column(LambdaMetadata.LambdaReference reference) {
+        private ColumnMeta column(LambdaMetadata.LambdaReference reference) {
             Class<?> declaring = reference.declaringType();
             if (!declaring.isAssignableFrom(meta.type()) && !meta.type().isAssignableFrom(declaring)) {
                 throw new EntityMappingException("Property reference " + declaring.getSimpleName() + "::"
                         + reference.methodName() + " does not belong to entity " + meta.type().getName());
             }
-            return dialect.quote(meta.requireColumn(reference.property()).columnName());
+            return meta.requireColumn(reference.property());
         }
 
-        private String placeholder(Object value) {
+        private String quoted(ColumnMeta column) {
+            return dialect.quote(column.columnName());
+        }
+
+        @SuppressWarnings({"unchecked", "rawtypes"})
+        private String placeholder(ColumnMeta column, Object value) {
+            params.add(((TypeHandler) column.typeHandler()).toParameter(value, dialect));
+            return "?";
+        }
+
+        private String rawPlaceholder(Object value) {
             params.add(value);
             return "?";
         }
@@ -270,7 +305,8 @@ public final class Condition<T> {
 
         @Override
         public String render(RenderContext context) {
-            return context.column(reference) + " " + operator + " " + context.placeholder(value);
+            ColumnMeta column = context.column(reference);
+            return context.quoted(column) + " " + operator + " " + context.placeholder(column, value);
         }
     }
 
@@ -278,14 +314,14 @@ public final class Condition<T> {
 
         @Override
         public String render(RenderContext context) {
-            String column = context.column(reference);
+            ColumnMeta column = context.column(reference);
             if (values.isEmpty()) {
                 return negated ? "1 = 1" : "1 = 0";
             }
             String placeholders = values.stream()
-                    .map(context::placeholder)
+                    .map(value -> context.placeholder(column, value))
                     .collect(Collectors.joining(", "));
-            return column + (negated ? " NOT IN (" : " IN (") + placeholders + ")";
+            return context.quoted(column) + (negated ? " NOT IN (" : " IN (") + placeholders + ")";
         }
     }
 
@@ -293,7 +329,7 @@ public final class Condition<T> {
 
         @Override
         public String render(RenderContext context) {
-            return context.column(reference) + (isNull ? " IS NULL" : " IS NOT NULL");
+            return context.quoted(context.column(reference)) + (isNull ? " IS NULL" : " IS NOT NULL");
         }
     }
 
@@ -301,8 +337,9 @@ public final class Condition<T> {
 
         @Override
         public String render(RenderContext context) {
-            return context.column(reference) + " BETWEEN " + context.placeholder(low)
-                    + " AND " + context.placeholder(high);
+            ColumnMeta column = context.column(reference);
+            return context.quoted(column) + " BETWEEN " + context.placeholder(column, low)
+                    + " AND " + context.placeholder(column, high);
         }
     }
 
@@ -312,7 +349,7 @@ public final class Condition<T> {
         public String render(RenderContext context) {
             StringBuilder rendered = new StringBuilder("(").append(sql).append(")");
             for (Object param : params) {
-                context.placeholder(param);
+                context.rawPlaceholder(param);
             }
             return rendered.toString();
         }
