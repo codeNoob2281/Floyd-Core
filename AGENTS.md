@@ -99,6 +99,7 @@ Floyd-Core 是 **Minecraft 插件开发框架**（库，不是可独立运行的
 - 类名：`*Test` 后缀
 - 方法名：`testXxx_Yyy`（下划线分隔场景变体）
 - Bukkit 类型（`CommandSender`、`Player`、`Bukkit`）必须 Mock，测试环境不启动服务端
+- 断言失败路径时用 `BaseTest#silently(...)` 包住：生产代码会先打 ERROR 日志再抛异常，不包裹会让绿色构建的输出看起来像挂了
 - 测试夹具：内部 `public static` 类，或同包下的 `@Component` 类
 - 测试资源：`src/test/resources/config.yml` 放应用配置，`src/test/resources/language/` 放 i18n 文件
 

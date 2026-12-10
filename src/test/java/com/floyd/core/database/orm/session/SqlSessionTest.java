@@ -359,7 +359,7 @@ public class SqlSessionTest extends BaseTest {
         List<TestEntities.Home> homes = List.of(new TestEntities.Home());
 
         try (SqlSession session = factory.openSession()) {
-            assertThrows(OrmException.class, () -> session.batchInsert(homes));
+            silently(() -> assertThrows(OrmException.class, () -> session.batchInsert(homes)));
         }
 
         verify(connection).rollback();
@@ -438,9 +438,11 @@ public class SqlSessionTest extends BaseTest {
         when(connection.prepareStatement(contains("SELECT"))).thenThrow(new SQLException("no such table"));
 
         try (SqlSession session = factory.openSession()) {
-            OrmException exception = assertThrows(OrmException.class,
-                    () -> session.selectList(TestEntities.Backpack.class, null));
-            assertTrue(exception.getMessage().contains("no such table"));
+            silently(() -> {
+                OrmException exception = assertThrows(OrmException.class,
+                        () -> session.selectList(TestEntities.Backpack.class, null));
+                assertTrue(exception.getMessage().contains("no such table"));
+            });
         }
     }
 }

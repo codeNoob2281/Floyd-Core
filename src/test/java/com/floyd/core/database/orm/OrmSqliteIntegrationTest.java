@@ -249,7 +249,8 @@ public class OrmSqliteIntegrationTest extends BaseTest {
         second.setWorld("duplicate");
 
         try (SqlSession session = factory.openSession()) {
-            assertThrows(RuntimeException.class, () -> session.batchInsert(List.of(first, second)));
+            silently(() -> assertThrows(RuntimeException.class,
+                    () -> session.batchInsert(List.of(first, second))));
             assertEquals(0L, session.count(TestEntities.Home.class, null));
         }
     }
