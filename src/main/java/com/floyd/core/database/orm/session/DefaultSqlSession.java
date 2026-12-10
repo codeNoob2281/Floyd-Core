@@ -1,0 +1,412 @@
+package com.floyd.core.database.orm.session;
+
+import com.floyd.core.database.orm.dialect.SqlAndParams;
+import com.floyd.core.database.orm.dialect.SqlDialect;
+import com.floyd.core.database.orm.exception.OrmException;
+import com.floyd.core.database.orm.id.IdGenerator;
+import com.floyd.core.database.orm.mapper.EntityRowMapper;
+import com.floyd.core.database.orm.meta.ColumnMeta;
+import com.floyd.core.database.orm.meta.EntityMeta;
+import com.floyd.core.database.orm.meta.EntityMetaRegistry;
+import com.floyd.core.database.orm.query.Condition;
+import com.floyd.core.database.orm.query.Sort;
+import com.floyd.core.database.orm.sql.InsertPlan;
+import com.floyd.core.database.orm.sql.SqlGenerator;
+import com.floyd.core.database.orm.sql.UpdatePlan;
+import com.floyd.core.database.orm.type.TypeHandler;
+import com.floyd.core.logging.ConsoleLoggerFactory;
+import com.floyd.core.logging.Logger;
+
+import java.sql.Connection;
+import java.sql.PreparedStatement;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.sql.Statement;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+import java.util.UUID;
+
+/**
+ * Default {@link SqlSession}: prepares statements, binds values through the entity metadata and
+ * maps rows back into entities.
+ *
+ * @author floyd
+ */
+public final class DefaultSqlSession implements SqlSession {
+
+    private static final Logger logger = ConsoleLoggerFactory.get(DefaultSqlSession.class);
+
+    private final Connection connection;
+    private final SqlDialect dialect;
+    private final EntityMetaRegistry metaRegistry;
+    private final IdGenerator<UUID> uuidIdGenerator;
+    private final IdGenerator<Long> snowflakeIdGenerator;
+    private final int batchSize;
+
+    private boolean closed;
+    private boolean transactionCompleted;
+
+    DefaultSqlSession(Connection connection,
+                      SqlDialect dialect,
+                      EntityMetaRegistry metaRegistry,
+                      IdGenerator<UUID> uuidIdGenerator,
+                      IdGenerator<Long> snowflakeIdGenerator,
+                      int batchSize) {
+        this.connection = connection;
+        this.dialect = dialect;
+        this.metaRegistry = metaRegistry;
+        this.uuidIdGenerator = uuidIdGenerator;
+        this.snowflakeIdGenerator = snowflakeIdGenerator;
+        this.batchSize = batchSize;
+    }
+
+    @Override
+    public <T> T selectById(Class<T> type, Object id) {
+        EntityMeta<T> meta = metaRegistry.require(type);
+        SqlAndParams sql = SqlGenerator.selectById(meta, dialect);
+        try (PreparedStatement statement = connection.prepareStatement(sql.sql())) {
+            bind(meta.idColumn(), statement, 1, id);
+            try (ResultSet resultSet = statement.executeQuery()) {
+                EntityRowMapper<T> mapper = new EntityRowMapper<>(meta);
+                if (!resultSet.next()) {
+                    return null;
+                }
+                return mapper.map(resultSet, mapper.resolveIndexes(resultSet));
+            }
+        } catch (SQLException e) {
+            throw failure("selectById", sql, e);
+        }
+    }
+
+    @Override
+    public <T> T selectOne(Class<T> type, Condition<T> condition) {
+        List<T> results = selectList(type, condition);
+        if (results.size() > 1) {
+            throw new OrmException("Expected at most one row for entity " + type.getName()
+                    + " but found " + results.size());
+        }
+        return results.isEmpty() ? null : results.getFirst();
+    }
+
+    @Override
+    public <T> List<T> selectList(Class<T> type, Condition<T> condition) {
+        return selectList(type, condition, null);
+    }
+
+    @Override
+    public <T> List<T> selectList(Class<T> type, Condition<T> condition, Sort<T> sort) {
+        EntityMeta<T> meta = metaRegistry.require(type);
+        SqlAndParams sql = SqlGenerator.select(meta, condition, sort, dialect);
+        try (PreparedStatement statement = connection.prepareStatement(sql.sql())) {
+            bindParams(statement, sql.params());
+            try (ResultSet resultSet = statement.executeQuery()) {
+                return mapAll(meta, resultSet);
+            }
+        } catch (SQLException e) {
+            throw failure("selectList", sql, e);
+        }
+    }
+
+    @Override
+    public <T> long count(Class<T> type, Condition<T> condition) {
+        EntityMeta<T> meta = metaRegistry.require(type);
+        SqlAndParams sql = SqlGenerator.count(meta, condition, dialect);
+        try (PreparedStatement statement = connection.prepareStatement(sql.sql())) {
+            bindParams(statement, sql.params());
+            try (ResultSet resultSet = statement.executeQuery()) {
+                return resultSet.next() ? resultSet.getLong(1) : 0L;
+            }
+        } catch (SQLException e) {
+            throw failure("count", sql, e);
+        }
+    }
+
+    @Override
+    public <T> T insert(T entity) {
+        EntityMeta<T> meta = metaOf(entity);
+        assignId(meta, entity);
+        InsertPlan plan = SqlGenerator.insert(meta, dialect);
+        boolean generated = meta.idColumn().isDatabaseGenerated();
+        boolean viaReturning = generated && !dialect.supportsGetGeneratedKeys();
+        String sql = viaReturning
+                ? plan.sql() + dialect.generatedKeyReturning(dialect.quote(meta.idColumn().columnName()))
+                : plan.sql();
+        try (PreparedStatement statement = generated && !viaReturning
+                ? connection.prepareStatement(sql, Statement.RETURN_GENERATED_KEYS)
+                : connection.prepareStatement(sql)) {
+            bindColumns(statement, plan.columns(), entity);
+            if (viaReturning) {
+                readReturnedKey(meta, entity, statement);
+            } else {
+                statement.executeUpdate();
+                if (generated) {
+                    readGeneratedKey(meta, entity, statement);
+                }
+            }
+            return entity;
+        } catch (SQLException e) {
+            throw failure("insert", new SqlAndParams(sql), e);
+        }
+    }
+
+    @Override
+    public <T> int updateById(T entity) {
+        EntityMeta<T> meta = metaOf(entity);
+        Object id = meta.idValue(entity);
+        if (id == null) {
+            throw new OrmException("Entity " + meta.type().getName()
+                    + " has no primary key value, set it before calling updateById");
+        }
+        UpdatePlan plan = SqlGenerator.updateById(meta, dialect);
+        try (PreparedStatement statement = connection.prepareStatement(plan.sql())) {
+            int index = bindColumns(statement, plan.columns(), entity);
+            bind(meta.idColumn(), statement, index, id);
+            return statement.executeUpdate();
+        } catch (SQLException e) {
+            throw failure("updateById", new SqlAndParams(plan.sql()), e);
+        }
+    }
+
+    @Override
+    public <T> int deleteById(Class<T> type, Object id) {
+        EntityMeta<T> meta = metaRegistry.require(type);
+        SqlAndParams sql = SqlGenerator.deleteById(meta, id, dialect);
+        try (PreparedStatement statement = connection.prepareStatement(sql.sql())) {
+            bind(meta.idColumn(), statement, 1, id);
+            return statement.executeUpdate();
+        } catch (SQLException e) {
+            throw failure("deleteById", sql, e);
+        }
+    }
+
+    @Override
+    public <T> int delete(Class<T> type, Condition<T> condition) {
+        EntityMeta<T> meta = metaRegistry.require(type);
+        SqlAndParams sql = SqlGenerator.delete(meta, condition, dialect);
+        try (PreparedStatement statement = connection.prepareStatement(sql.sql())) {
+            bindParams(statement, sql.params());
+            return statement.executeUpdate();
+        } catch (SQLException e) {
+            throw failure("delete", sql, e);
+        }
+    }
+
+    @Override
+    public <T> int batchInsert(List<T> entities) {
+        if (entities == null || entities.isEmpty()) {
+            return 0;
+        }
+        EntityMeta<T> meta = metaOf(entities.getFirst());
+        for (T entity : entities) {
+            if (!meta.type().isInstance(entity)) {
+                throw new OrmException("batchInsert requires entities of a single type, found "
+                        + entity.getClass().getName() + " next to " + meta.type().getName());
+            }
+            assignId(meta, entity);
+        }
+        InsertPlan plan = SqlGenerator.insert(meta, dialect);
+        int chunkSize = chunkSize(plan.columns().size());
+        int affected = 0;
+        try (PreparedStatement statement = connection.prepareStatement(plan.sql())) {
+            int pending = 0;
+            for (T entity : entities) {
+                bindColumns(statement, plan.columns(), entity);
+                statement.addBatch();
+                pending++;
+                if (pending == chunkSize) {
+                    affected += sum(statement.executeBatch());
+                    pending = 0;
+                }
+            }
+            if (pending > 0) {
+                affected += sum(statement.executeBatch());
+            }
+            return affected;
+        } catch (SQLException e) {
+            throw failure("batchInsert", new SqlAndParams(plan.sql()), e);
+        }
+    }
+
+    @Override
+    public <T> T upsert(T entity) {
+        EntityMeta<T> meta = metaOf(entity);
+        assignId(meta, entity);
+        InsertPlan plan = SqlGenerator.upsert(meta, dialect);
+        try (PreparedStatement statement = connection.prepareStatement(plan.sql())) {
+            bindColumns(statement, plan.columns(), entity);
+            statement.executeUpdate();
+            return entity;
+        } catch (SQLException e) {
+            throw failure("upsert", new SqlAndParams(plan.sql()), e);
+        }
+    }
+
+    @Override
+    public void commit() {
+        ensureOpen();
+        try {
+            if (connection.getAutoCommit()) {
+                throw new OrmException("The session runs in auto commit mode, commit is managed by"
+                        + " TransactionTemplate");
+            }
+            connection.commit();
+            transactionCompleted = true;
+        } catch (SQLException e) {
+            throw new OrmException("Failed to commit the transaction", e);
+        }
+    }
+
+    @Override
+    public void rollback() {
+        ensureOpen();
+        try {
+            if (connection.getAutoCommit()) {
+                throw new OrmException("The session runs in auto commit mode, rollback is managed by"
+                        + " TransactionTemplate");
+            }
+            connection.rollback();
+            transactionCompleted = true;
+        } catch (SQLException e) {
+            throw new OrmException("Failed to roll back the transaction", e);
+        }
+    }
+
+    @Override
+    public Connection connection() {
+        return connection;
+    }
+
+    @Override
+    public boolean isClosed() {
+        return closed;
+    }
+
+    @Override
+    public void close() {
+        if (closed) {
+            return;
+        }
+        closed = true;
+        try {
+            if (!connection.getAutoCommit() && !transactionCompleted && !connection.isClosed()) {
+                connection.rollback();
+            }
+        } catch (SQLException e) {
+            logger.warn("Failed to roll back an uncommitted transaction before closing: {}", e.getMessage());
+        }
+        try {
+            if (!connection.isClosed()) {
+                connection.close();
+            }
+        } catch (SQLException e) {
+            logger.error("Failed to close the database connection", e);
+        }
+    }
+
+    private <T> EntityMeta<T> metaOf(T entity) {
+        if (entity == null) {
+            throw new IllegalArgumentException("Entity must not be null");
+        }
+        @SuppressWarnings("unchecked")
+        EntityMeta<T> meta = (EntityMeta<T>) metaRegistry.require(entity.getClass());
+        return meta;
+    }
+
+    private <T> void assignId(EntityMeta<T> meta, T entity) {
+        if (meta.idColumn().isDatabaseGenerated() || meta.idValue(entity) != null) {
+            return;
+        }
+        switch (meta.idStrategy()) {
+            case UUID -> meta.setId(entity, uuidIdGenerator.nextId());
+            case SNOWFLAKE -> meta.setId(entity, snowflakeIdGenerator.nextId());
+            case INPUT -> throw new OrmException("Entity " + meta.type().getName()
+                    + " requires a primary key value before insert (IdStrategy.INPUT)");
+            default -> {
+                // AUTO ids are produced by the database
+            }
+        }
+    }
+
+    private void readGeneratedKey(EntityMeta<?> meta, Object entity, PreparedStatement statement)
+            throws SQLException {
+        try (ResultSet keys = statement.getGeneratedKeys()) {
+            if (keys != null && keys.next()) {
+                Object key = meta.idColumn().typeHandler().read(keys, 1);
+                if (key != null) {
+                    meta.idColumn().write(entity, key);
+                }
+            }
+        }
+    }
+
+    private void readReturnedKey(EntityMeta<?> meta, Object entity, PreparedStatement statement)
+            throws SQLException {
+        try (ResultSet keys = statement.executeQuery()) {
+            if (keys.next()) {
+                Object key = meta.idColumn().typeHandler().read(keys, 1);
+                if (key != null) {
+                    meta.idColumn().write(entity, key);
+                }
+            }
+        }
+    }
+
+    private <T> List<T> mapAll(EntityMeta<T> meta, ResultSet resultSet) throws SQLException {
+        EntityRowMapper<T> mapper = new EntityRowMapper<>(meta);
+        List<T> entities = new ArrayList<>();
+        int[] indexes = null;
+        while (resultSet.next()) {
+            if (indexes == null) {
+                indexes = mapper.resolveIndexes(resultSet);
+            }
+            entities.add(mapper.map(resultSet, indexes));
+        }
+        return entities;
+    }
+
+    private int bindColumns(PreparedStatement statement, List<ColumnMeta> columns, Object entity)
+            throws SQLException {
+        int index = 1;
+        for (ColumnMeta column : columns) {
+            bind(column, statement, index++, column.read(entity));
+        }
+        return index;
+    }
+
+    @SuppressWarnings({"unchecked", "rawtypes"})
+    private void bind(ColumnMeta column, PreparedStatement statement, int index, Object value)
+            throws SQLException {
+        ((TypeHandler) column.typeHandler()).write(statement, index, value, dialect);
+    }
+
+    private void bindParams(PreparedStatement statement, Object[] params) throws SQLException {
+        for (int i = 0; i < params.length; i++) {
+            statement.setObject(i + 1, params[i]);
+        }
+    }
+
+    private int chunkSize(int columnCount) {
+        if (columnCount <= 0) {
+            return 1;
+        }
+        int byParameterLimit = Math.max(1, dialect.maxParameters() / columnCount);
+        return Math.max(1, Math.min(batchSize, byParameterLimit));
+    }
+
+    private static int sum(int[] results) {
+        return Arrays.stream(results).sum();
+    }
+
+    private void ensureOpen() {
+        if (closed) {
+            throw new OrmException("The session is already closed");
+        }
+    }
+
+    private OrmException failure(String operation, SqlAndParams sql, SQLException cause) {
+        logger.error("ORM {} failed, SQL: {}, Params: {}", operation, sql.sql(), Arrays.toString(sql.params()));
+        logger.error(cause);
+        return new OrmException("Failed to execute " + operation + ": " + cause.getMessage(), cause);
+    }
+}

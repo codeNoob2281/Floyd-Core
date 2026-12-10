@@ -1,0 +1,367 @@
+package com.floyd.core.database.orm;
+
+import com.floyd.core.BaseTest;
+import com.floyd.core.database.ConnectionProvider;
+import com.floyd.core.database.DatabaseType;
+import com.floyd.core.database.orm.id.SnowflakeIdGenerator;
+import com.floyd.core.database.orm.id.UuidIdGenerator;
+import com.floyd.core.database.orm.meta.EntityMetaRegistry;
+import com.floyd.core.database.orm.query.Condition;
+import com.floyd.core.database.orm.query.Sort;
+import com.floyd.core.database.orm.session.SqlSession;
+import com.floyd.core.database.orm.session.SqlSessionFactory;
+import com.floyd.core.database.orm.session.TransactionTemplate;
+import com.floyd.core.database.orm.support.TestEntities;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+import java.nio.file.Path;
+import java.sql.Connection;
+import java.sql.DriverManager;
+import java.sql.SQLException;
+import java.sql.Statement;
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.UUID;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+/**
+ * End to end tests running the generated SQL against a real SQLite database.
+ *
+ * @author floyd
+ */
+public class OrmSqliteIntegrationTest extends BaseTest {
+
+    @TempDir
+    Path tempDir;
+
+    private SqlSessionFactory factory;
+    private TransactionTemplate transactions;
+
+    @BeforeEach
+    public void setUp() throws SQLException {
+        String url = "jdbc:sqlite:" + tempDir.resolve("orm-test.db").toAbsolutePath();
+        ConnectionProvider provider = new ConnectionProvider() {
+            @Override
+            public Connection getConnection() throws SQLException {
+                return DriverManager.getConnection(url);
+            }
+
+            @Override
+            public DatabaseType getType() {
+                return DatabaseType.SQLITE;
+            }
+        };
+        factory = new SqlSessionFactory(provider, new EntityMetaRegistry(), new UuidIdGenerator(),
+                new SnowflakeIdGenerator(), 3);
+        transactions = factory.transactionTemplate();
+
+        try (Connection connection = provider.getConnection(); Statement statement = connection.createStatement()) {
+            statement.execute("CREATE TABLE player_backpack (id INTEGER PRIMARY KEY AUTOINCREMENT, owner TEXT,"
+                    + " name TEXT, level INTEGER, locked INTEGER, created_at INTEGER)");
+            statement.execute("CREATE TABLE player_home (id INTEGER PRIMARY KEY, owner TEXT, world TEXT)");
+            statement.execute("CREATE TABLE player_token (id TEXT PRIMARY KEY, value TEXT)");
+            statement.execute("CREATE TABLE empty_row (id INTEGER PRIMARY KEY AUTOINCREMENT)");
+        }
+    }
+
+    @Test
+    public void testInsert_GeneratesTheKeyAndRoundTripsEveryType() {
+        TestEntities.Backpack backpack = backpack(UUID.randomUUID(), "main", 7, true);
+
+        try (SqlSession session = factory.openSession()) {
+            session.insert(backpack);
+        }
+
+        assertNotNull(backpack.getId());
+        try (SqlSession session = factory.openSession()) {
+            TestEntities.Backpack loaded = session.selectById(TestEntities.Backpack.class, backpack.getId());
+            assertNotNull(loaded);
+            assertEquals(backpack.getOwner(), loaded.getOwner());
+            assertEquals("main", loaded.getName());
+            assertEquals(7, loaded.getLevel());
+            assertTrue(loaded.isLocked());
+            assertEquals(backpack.getCreatedAt(), loaded.getCreatedAt());
+        }
+    }
+
+    @Test
+    public void testInsert_WorksForTablesWithOnlyAGeneratedKey() {
+        TestEntities.EmptyRow row = new TestEntities.EmptyRow();
+
+        try (SqlSession session = factory.openSession()) {
+            session.insert(row);
+        }
+
+        assertNotNull(row.getId());
+        assertEquals(1L, row.getId());
+    }
+
+    @Test
+    public void testSelectList_AppliesConditionAndSort() {
+        insertBackpack(1);
+        insertBackpack(5);
+        insertBackpack(9);
+
+        try (SqlSession session = factory.openSession()) {
+            List<TestEntities.Backpack> rows = session.selectList(TestEntities.Backpack.class,
+                    Condition.where(TestEntities.Backpack.class).ge(TestEntities.Backpack::getLevel, 5),
+                    Sort.desc(TestEntities.Backpack.class, TestEntities.Backpack::getLevel));
+
+            assertEquals(List.of(9, 5), rows.stream().map(TestEntities.Backpack::getLevel).toList());
+        }
+    }
+
+    @Test
+    public void testSelectList_SupportsNestedOrConditions() {
+        insertBackpack(1);
+        insertBackpack(5);
+        insertBackpack(9);
+
+        try (SqlSession session = factory.openSession()) {
+            List<TestEntities.Backpack> rows = session.selectList(TestEntities.Backpack.class,
+                    Condition.where(TestEntities.Backpack.class)
+                            .lt(TestEntities.Backpack::getLevel, 2)
+                            .or(Condition.where(TestEntities.Backpack.class)
+                                    .gt(TestEntities.Backpack::getLevel, 8)));
+
+            assertEquals(List.of(1, 9), rows.stream().map(TestEntities.Backpack::getLevel).toList());
+        }
+    }
+
+    @Test
+    public void testSelectOne_ReturnsTheOnlyMatch() {
+        insertBackpack(3);
+
+        try (SqlSession session = factory.openSession()) {
+            TestEntities.Backpack row = session.selectOne(TestEntities.Backpack.class,
+                    Condition.where(TestEntities.Backpack.class).eq(TestEntities.Backpack::getLevel, 3));
+
+            assertNotNull(row);
+            assertEquals(3, row.getLevel());
+            assertNull(session.selectOne(TestEntities.Backpack.class,
+                    Condition.where(TestEntities.Backpack.class).eq(TestEntities.Backpack::getLevel, 42)));
+        }
+    }
+
+    @Test
+    public void testUpdateById_PersistsEveryColumn() {
+        TestEntities.Backpack backpack = insertBackpack(2);
+        backpack.setName("renamed");
+        backpack.setLevel(8);
+        backpack.setLocked(false);
+
+        try (SqlSession session = factory.openSession()) {
+            assertEquals(1, session.updateById(backpack));
+        }
+
+        try (SqlSession session = factory.openSession()) {
+            TestEntities.Backpack loaded = session.selectById(TestEntities.Backpack.class, backpack.getId());
+            assertEquals("renamed", loaded.getName());
+            assertEquals(8, loaded.getLevel());
+            assertEquals(false, loaded.isLocked());
+        }
+    }
+
+    @Test
+    public void testUpdateById_ReturnsZeroForMissingRow() {
+        TestEntities.Backpack backpack = backpack(UUID.randomUUID(), "ghost", 1, false);
+        backpack.setId(999L);
+
+        try (SqlSession session = factory.openSession()) {
+            assertEquals(0, session.updateById(backpack));
+        }
+    }
+
+    @Test
+    public void testDeleteById_RemovesTheRow() {
+        TestEntities.Backpack backpack = insertBackpack(4);
+
+        try (SqlSession session = factory.openSession()) {
+            assertEquals(1, session.deleteById(TestEntities.Backpack.class, backpack.getId()));
+            assertNull(session.selectById(TestEntities.Backpack.class, backpack.getId()));
+        }
+    }
+
+    @Test
+    public void testDelete_AppliesTheCondition() {
+        insertBackpack(1);
+        insertBackpack(5);
+        insertBackpack(9);
+
+        try (SqlSession session = factory.openSession()) {
+            assertEquals(2, session.delete(TestEntities.Backpack.class,
+                    Condition.where(TestEntities.Backpack.class).ge(TestEntities.Backpack::getLevel, 5)));
+            assertEquals(1L, session.count(TestEntities.Backpack.class, null));
+        }
+    }
+
+    @Test
+    public void testCount_AppliesTheCondition() {
+        insertBackpack(1);
+        insertBackpack(5);
+        insertBackpack(9);
+
+        try (SqlSession session = factory.openSession()) {
+            assertEquals(3L, session.count(TestEntities.Backpack.class, null));
+            assertEquals(1L, session.count(TestEntities.Backpack.class,
+                    Condition.where(TestEntities.Backpack.class).eq(TestEntities.Backpack::getLevel, 5)));
+        }
+    }
+
+    @Test
+    public void testBatchInsert_InsertsEveryRowInChunks() {
+        List<TestEntities.Home> homes = new ArrayList<>();
+        for (int i = 0; i < 10; i++) {
+            TestEntities.Home home = new TestEntities.Home();
+            home.setOwner(UUID.randomUUID());
+            home.setWorld("world-" + i);
+            homes.add(home);
+        }
+
+        try (SqlSession session = factory.openSession()) {
+            assertEquals(10, session.batchInsert(homes));
+        }
+
+        try (SqlSession session = factory.openSession()) {
+            assertEquals(10L, session.count(TestEntities.Home.class, null));
+        }
+        homes.forEach(home -> assertNotNull(home.getId()));
+    }
+
+    @Test
+    public void testUuidPrimaryKey_RoundTrips() {
+        TestEntities.Token token = new TestEntities.Token();
+        token.setValue("secret");
+
+        try (SqlSession session = factory.openSession()) {
+            session.insert(token);
+        }
+
+        try (SqlSession session = factory.openSession()) {
+            TestEntities.Token loaded = session.selectById(TestEntities.Token.class, token.getId());
+            assertNotNull(loaded);
+            assertEquals("secret", loaded.getValue());
+        }
+    }
+
+    @Test
+    public void testSnowflakePrimaryKey_UpsertInsertsThenUpdates() {
+        TestEntities.Home home = new TestEntities.Home();
+        home.setOwner(UUID.randomUUID());
+        home.setWorld("overworld");
+
+        try (SqlSession session = factory.openSession()) {
+            session.upsert(home);
+        }
+
+        home.setWorld("nether");
+        try (SqlSession session = factory.openSession()) {
+            session.upsert(home);
+            assertEquals(1L, session.count(TestEntities.Home.class, null));
+            assertEquals("nether", session.selectById(TestEntities.Home.class, home.getId()).getWorld());
+        }
+    }
+
+    @Test
+    public void testTransaction_CommitsOnSuccess() {
+        TestEntities.Backpack backpack = backpack(UUID.randomUUID(), "committed", 1, false);
+
+        transactions.run(session -> session.insert(backpack));
+
+        try (SqlSession session = factory.openSession()) {
+            assertEquals(1L, session.count(TestEntities.Backpack.class, null));
+        }
+    }
+
+    @Test
+    public void testTransaction_RollsBackOnFailure() {
+        TestEntities.Backpack backpack = backpack(UUID.randomUUID(), "rolled-back", 1, false);
+
+        assertThrows(IllegalStateException.class, () -> transactions.execute(session -> {
+            session.insert(backpack);
+            throw new IllegalStateException("boom");
+        }));
+
+        try (SqlSession session = factory.openSession()) {
+            assertEquals(0L, session.count(TestEntities.Backpack.class, null));
+        }
+    }
+
+    @Test
+    public void testNestedTransaction_RollsBackOnlyTheInnerBlock() {
+        TestEntities.Backpack kept = backpack(UUID.randomUUID(), "kept", 1, false);
+        TestEntities.Backpack discarded = backpack(UUID.randomUUID(), "discarded", 2, false);
+
+        transactions.execute(outer -> {
+            outer.insert(kept);
+            assertThrows(IllegalStateException.class, () -> transactions.execute(inner -> {
+                inner.insert(discarded);
+                throw new IllegalStateException("inner");
+            }));
+            return null;
+        });
+
+        try (SqlSession session = factory.openSession()) {
+            assertEquals(1L, session.count(TestEntities.Backpack.class, null));
+            assertNull(session.selectById(TestEntities.Backpack.class, discarded.getId()));
+        }
+    }
+
+    @Test
+    public void testTransaction_KeepsWorkAfterTheOuterBlockCompletes() {
+        String world = transactions.execute(session -> {
+            TestEntities.Home home = new TestEntities.Home();
+            home.setOwner(UUID.randomUUID());
+            home.setWorld("world");
+            session.insert(home);
+            return home.getWorld();
+        });
+
+        assertEquals("world", world);
+        try (SqlSession session = factory.openSession()) {
+            assertEquals(1L, session.count(TestEntities.Home.class, null));
+        }
+    }
+
+    @Test
+    public void testInsert_StoresInstantWithMillisecondPrecision() {
+        Instant createdAt = Instant.now().truncatedTo(ChronoUnit.MILLIS);
+        TestEntities.Backpack backpack = backpack(UUID.randomUUID(), "instant", 1, false);
+        backpack.setCreatedAt(createdAt);
+
+        try (SqlSession session = factory.openSession()) {
+            session.insert(backpack);
+        }
+
+        try (SqlSession session = factory.openSession()) {
+            assertEquals(createdAt, session.selectById(TestEntities.Backpack.class, backpack.getId()).getCreatedAt());
+        }
+    }
+
+    private TestEntities.Backpack insertBackpack(int level) {
+        TestEntities.Backpack backpack = backpack(UUID.randomUUID(), "backpack-" + level, level, false);
+        try (SqlSession session = factory.openSession()) {
+            session.insert(backpack);
+        }
+        return backpack;
+    }
+
+    private static TestEntities.Backpack backpack(UUID owner, String name, int level, boolean locked) {
+        TestEntities.Backpack backpack = new TestEntities.Backpack();
+        backpack.setOwner(owner);
+        backpack.setName(name);
+        backpack.setLevel(level);
+        backpack.setLocked(locked);
+        backpack.setCreatedAt(Instant.now().truncatedTo(ChronoUnit.MILLIS));
+        return backpack;
+    }
+}
