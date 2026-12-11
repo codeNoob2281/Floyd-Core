@@ -1,6 +1,7 @@
 package com.floyd.core.database.fields;
 
 import com.floyd.core.database.DatabaseManager;
+import com.floyd.core.database.DatabaseType;
 
 import java.util.List;
 
@@ -23,6 +24,11 @@ public class FieldLong extends Field<Long> {
     }
 
     @Override
+    public String getSqlTypeStr(DatabaseType type) {
+        return getTypeStrings(type).get(0);
+    }
+
+    @Override
     public String getUnifyTypeStr() {
         return "LONG";
     }
@@ -39,12 +45,14 @@ public class FieldLong extends Field<Long> {
     }
 
     public static List<String> getTypeStrings() {
-        return switch (DatabaseManager.instance.getType()) {
+        return getTypeStrings(DatabaseManager.instance.getType());
+    }
+
+    public static List<String> getTypeStrings(DatabaseType type) {
+        return switch (type) {
             case MYSQL -> List.of("BIGINT");
             case SQLITE -> List.of("BIGINT");
             case PGSQL -> List.of("BIGINT");
-            default ->
-                    throw new UnsupportedOperationException("Database type: " + DatabaseManager.instance.getType() + " not supported FieldString");
         };
     }
 }

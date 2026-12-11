@@ -1,6 +1,7 @@
 package com.floyd.core.database.fields;
 
 import com.floyd.core.database.DatabaseManager;
+import com.floyd.core.database.DatabaseType;
 
 import java.util.List;
 
@@ -24,6 +25,11 @@ public class FieldBoolean extends Field<Boolean> {
     }
 
     @Override
+    public String getSqlTypeStr(DatabaseType type) {
+        return getTypeStrings(type).get(0);
+    }
+
+    @Override
     public String getUnifyTypeStr() {
         return "BOOLEAN";
     }
@@ -40,12 +46,14 @@ public class FieldBoolean extends Field<Boolean> {
     }
 
     public static List<String> getTypeStrings() {
-        return switch (DatabaseManager.instance.getType()) {
+        return getTypeStrings(DatabaseManager.instance.getType());
+    }
+
+    public static List<String> getTypeStrings(DatabaseType type) {
+        return switch (type) {
             case MYSQL -> List.of("TINYINT(1)", "TINYINT");
             case SQLITE -> List.of("BOOLEAN");
             case PGSQL -> List.of("BOOLEAN");
-            default ->
-                    throw new UnsupportedOperationException("Database type: " + DatabaseManager.instance.getType() + " not supported FieldString");
         };
     }
 }
