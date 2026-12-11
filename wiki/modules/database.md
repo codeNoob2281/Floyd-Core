@@ -116,6 +116,21 @@ Create.create()
 
 `CREATE TABLE` 语句自带 `IF NOT EXISTS`，可重复执行。
 
+`Create.create()` / `Column.of(field)` 的方言取自 `DatabaseManager.instance`。不在 Bukkit 环境（CLI 工具、测试、demo）时用显式方言的重载，连接由调用方持有：
+
+```java
+Create backpack = Create.create(DatabaseType.SQLITE).table("player_backpack");
+backpack.column(new FieldInteger("id")).primary().serial();   // column(Field) 按该语句的方言渲染
+backpack.column(new FieldString("player_uuid")).notNull();
+
+try (Connection connection = provider.getConnection()) {
+    backpack.execute(connection);   // 只执行，不关闭传入的连接
+}
+System.out.println(backpack.getSql());
+```
+
+`Create.create(DatabaseType)`、`Column.of(Field, DatabaseType)` 与 `Field#getSqlTypeStr(DatabaseType)` 都不读单例，因此可脱离 `DatabaseManager` 使用。
+
 ## 查询
 
 ```java
