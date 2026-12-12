@@ -84,9 +84,12 @@ public class ConditionTest {
     }
 
     @Test
-    public void testNotIn_WithEmptyCollectionAlwaysMatches() {
-        assertEquals("1 = 1", Condition.where(TestEntities.Backpack.class).notIn(TestEntities.Backpack::getLevel, List.of())
-                .toSql(meta, mySql).sql());
+    public void testNotIn_WithEmptyCollectionIsRejected() {
+        IllegalArgumentException exception = assertThrows(IllegalArgumentException.class,
+                () -> Condition.where(TestEntities.Backpack.class)
+                        .notIn(TestEntities.Backpack::getLevel, List.of()));
+
+        assertTrue(exception.getMessage().contains("must not be empty"));
     }
 
     @Test
@@ -110,6 +113,28 @@ public class ConditionTest {
                 .toSql(meta, mySql);
 
         assertEquals("`level` = ? OR `level` = ?", sql.sql());
+    }
+
+    @Test
+    public void testOr_IsResetWhenTheNestedConditionIsEmpty() {
+        SqlAndParams sql = Condition.where(TestEntities.Backpack.class)
+                .eq(TestEntities.Backpack::getLevel, 1)
+                .or()
+                .and(Condition.where(TestEntities.Backpack.class))
+                .eq(TestEntities.Backpack::getName, "x")
+                .toSql(meta, mySql);
+
+        assertEquals("`level` = ? AND `name` = ?", sql.sql());
+    }
+
+    @Test
+    public void testOr_OnEmptyConditionIsIgnoredForTheFirstCriterion() {
+        SqlAndParams sql = Condition.where(TestEntities.Backpack.class)
+                .or()
+                .eq(TestEntities.Backpack::getLevel, 1)
+                .toSql(meta, mySql);
+
+        assertEquals("`level` = ?", sql.sql());
     }
 
     @Test

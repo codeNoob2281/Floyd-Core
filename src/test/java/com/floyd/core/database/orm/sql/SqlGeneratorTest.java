@@ -66,6 +66,16 @@ public class SqlGeneratorTest {
     }
 
     @Test
+    public void testSelectOne_LimitsTheResultToTwoRows() {
+        SqlAndParams sql = SqlGenerator.selectOne(backpack,
+                Condition.where(TestEntities.Backpack.class).ge(TestEntities.Backpack::getLevel, 2), mySql);
+
+        assertEquals("SELECT `id`, `owner`, `name`, `level`, `locked`, `created_at` FROM `player_backpack`"
+                + " WHERE `level` >= ? LIMIT 2", sql.sql());
+        assertArrayEquals(new Object[]{2}, sql.params());
+    }
+
+    @Test
     public void testCount_AppliesCondition() {
         SqlAndParams sql = SqlGenerator.count(backpack,
                 Condition.where(TestEntities.Backpack.class).ge(TestEntities.Backpack::getLevel, 3), mySql);

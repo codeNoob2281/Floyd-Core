@@ -76,6 +76,9 @@ public final class Condition<T> {
 
     /**
      * Joins the next criterion with {@code OR} instead of {@code AND}.
+     * <p>
+     * The flag is dropped when the condition is still empty, because the first criterion is never
+     * prefixed with a connector.
      *
      * @return this condition
      */
@@ -145,9 +148,22 @@ public final class Condition<T> {
         return in(property, values == null ? List.of() : Arrays.asList(values));
     }
 
+    /**
+     * Compares with {@code NOT IN}. An empty collection is rejected: it would match every row,
+     * which turns a {@code DELETE} into a full table wipe.
+     *
+     * @param property the property
+     * @param values   the values, must not be empty and must not contain {@code null}
+     * @return this condition
+     */
     public Condition<T> notIn(SFunction<T, ?> property, Collection<?> values) {
         LambdaMetadata.LambdaReference reference = LambdaMetadata.resolve(property);
-        return add(new InList(reference, valuesOf(values, reference), true));
+        List<Object> checked = valuesOf(values, reference);
+        if (checked.isEmpty()) {
+            throw new IllegalArgumentException("NOT IN values for '" + reference.property()
+                    + "' must not be empty, an empty NOT IN matches every row");
+        }
+        return add(new InList(reference, checked, true));
     }
 
     public Condition<T> notIn(SFunction<T, ?> property, Object... values) {
@@ -162,6 +178,9 @@ public final class Condition<T> {
      */
     public Condition<T> and(Condition<T> other) {
         if (other == null || other.isEmpty()) {
+            // The pending OR belongs to the criterion that was never added, drop it so the next
+            // criterion is not joined with the wrong connector
+            nextIsOr = false;
             return this;
         }
         return add(new Group(other));
@@ -175,6 +194,7 @@ public final class Condition<T> {
      */
     public Condition<T> or(Condition<T> other) {
         if (other == null || other.isEmpty()) {
+            nextIsOr = false;
             return this;
         }
         nextIsOr = true;
@@ -316,7 +336,9 @@ public final class Condition<T> {
         public String render(RenderContext context) {
             ColumnMeta column = context.column(reference);
             if (values.isEmpty()) {
-                return negated ? "1 = 1" : "1 = 0";
+                // Only an empty IN reaches this point, an empty NOT IN is rejected when it is
+                // built because it would match every row
+                return "1 = 0";
             }
             String placeholders = values.stream()
                     .map(value -> context.placeholder(column, value))

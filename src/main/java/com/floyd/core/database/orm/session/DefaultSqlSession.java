@@ -23,7 +23,6 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.List;
 import java.util.UUID;
 
@@ -81,12 +80,33 @@ public final class DefaultSqlSession implements SqlSession {
 
     @Override
     public <T> T selectOne(Class<T> type, Condition<T> condition) {
-        List<T> results = selectList(type, condition);
-        if (results.size() > 1) {
-            throw new OrmException("Expected at most one row for entity " + type.getName()
-                    + " but found " + results.size());
+        EntityMeta<T> meta = metaRegistry.require(type);
+        SqlAndParams sql = SqlGenerator.selectOne(meta, condition, dialect);
+        try (PreparedStatement statement = connection.prepareStatement(sql.sql())) {
+            bindParams(statement, sql.params());
+            try (ResultSet resultSet = statement.executeQuery()) {
+                EntityRowMapper<T> mapper = new EntityRowMapper<>(meta);
+                int[] indexes = null;
+                T match = null;
+                int rows = 0;
+                while (resultSet.next()) {
+                    if (indexes == null) {
+                        indexes = mapper.resolveIndexes(resultSet);
+                    }
+                    if (rows == 0) {
+                        match = mapper.map(resultSet, indexes);
+                    }
+                    rows++;
+                    if (rows > 1) {
+                        throw new OrmException("Expected at most one row for entity " + type.getName()
+                                + " but found more than one");
+                    }
+                }
+                return match;
+            }
+        } catch (SQLException e) {
+            throw failure("selectOne", sql, e);
         }
-        return results.isEmpty() ? null : results.getFirst();
     }
 
     @Override
@@ -250,7 +270,9 @@ public final class DefaultSqlSession implements SqlSession {
                     connection.commit();
                 }
                 return affected;
-            } catch (SQLException e) {
+            } catch (SQLException | RuntimeException e) {
+                // Restoring auto commit implicitly commits, so a failure raised while binding
+                // (a converter, for example) has to roll back before the finally block runs
                 if (ownTransaction) {
                     rollbackQuietly(e);
                 }
@@ -274,18 +296,18 @@ public final class DefaultSqlSession implements SqlSession {
                 statement.addBatch();
                 pending++;
                 if (pending == chunkSize) {
-                    affected += sum(statement.executeBatch());
+                    affected += countAffectedRows(statement.executeBatch());
                     pending = 0;
                 }
             }
             if (pending > 0) {
-                affected += sum(statement.executeBatch());
+                affected += countAffectedRows(statement.executeBatch());
             }
         }
         return affected;
     }
 
-    private void rollbackQuietly(SQLException cause) {
+    private void rollbackQuietly(Throwable cause) {
         try {
             connection.rollback();
         } catch (SQLException rollbackFailure) {
@@ -476,8 +498,22 @@ public final class DefaultSqlSession implements SqlSession {
         return Math.max(1, Math.min(batchSize, byParameterLimit));
     }
 
-    private static int sum(int[] results) {
-        return Arrays.stream(results).sum();
+    /**
+     * Counts the rows a batch updated. JDBC reports {@link Statement#SUCCESS_NO_INFO} when the
+     * driver cannot tell how many rows changed, which happens on MySQL with
+     * {@code rewriteBatchedStatements=true}; every batch entry is exactly one insert, so such an
+     * entry counts as one row instead of poisoning the sum with {@code -2}.
+     */
+    private static int countAffectedRows(int[] results) {
+        int affected = 0;
+        for (int result : results) {
+            if (result > 0) {
+                affected += result;
+            } else if (result == Statement.SUCCESS_NO_INFO) {
+                affected++;
+            }
+        }
+        return affected;
     }
 
     private void ensureOpen() {
@@ -487,7 +523,8 @@ public final class DefaultSqlSession implements SqlSession {
     }
 
     private OrmException failure(String operation, SqlAndParams sql, SQLException cause) {
-        logger.error("ORM {} failed, SQL: {}, Params: {}", operation, sql.sql(), Arrays.toString(sql.params()));
+        logger.error("ORM {} failed, SQL: {}, parameters: {} (values omitted, they may hold player data)",
+                operation, sql.sql(), sql.params().length);
         logger.error(cause);
         return new OrmException("Failed to execute " + operation + ": " + cause.getMessage(), cause);
     }

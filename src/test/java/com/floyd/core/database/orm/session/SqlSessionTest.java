@@ -35,6 +35,7 @@ import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.contains;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -179,12 +180,16 @@ public class SqlSessionTest extends BaseTest {
     }
 
     @Test
-    public void testSelectOne_RejectsMultipleRows() throws SQLException {
+    public void testSelectOne_LimitsTheQueryToTwoRowsAndRejectsMultipleRows() throws SQLException {
         when(resultSet.next()).thenReturn(true, true, false);
 
         try (SqlSession session = factory.openSession()) {
             assertThrows(OrmException.class, () -> session.selectOne(TestEntities.Backpack.class, null));
         }
+
+        ArgumentCaptor<String> sql = ArgumentCaptor.forClass(String.class);
+        verify(connection).prepareStatement(sql.capture());
+        assertTrue(sql.getValue().endsWith(" LIMIT 2"));
     }
 
     @Test
@@ -365,6 +370,33 @@ public class SqlSessionTest extends BaseTest {
         verify(connection).rollback();
         verify(connection, never()).commit();
         verify(connection, times(2)).setAutoCommit(true);
+    }
+
+    @Test
+    public void testBatchInsert_RollsBackWhenBindingFails() throws SQLException {
+        doThrow(new IllegalStateException("converter failed")).when(statement).setString(anyInt(), anyString());
+        TestEntities.Home home = new TestEntities.Home();
+        home.setOwner(UUID.randomUUID());
+        home.setWorld("world");
+
+        try (SqlSession session = factory.openSession()) {
+            silently(() -> assertThrows(IllegalStateException.class, () -> session.batchInsert(List.of(home))));
+        }
+
+        verify(connection).rollback();
+        verify(connection, never()).commit();
+        verify(connection, times(2)).setAutoCommit(true);
+    }
+
+    @Test
+    public void testBatchInsert_CountsUnknownRowCountsAsOne() throws SQLException {
+        when(statement.executeBatch()).thenReturn(
+                new int[]{Statement.SUCCESS_NO_INFO, Statement.SUCCESS_NO_INFO});
+        List<TestEntities.Home> homes = List.of(new TestEntities.Home(), new TestEntities.Home());
+
+        try (SqlSession session = factory.openSession()) {
+            assertEquals(2, session.batchInsert(homes));
+        }
     }
 
     @Test

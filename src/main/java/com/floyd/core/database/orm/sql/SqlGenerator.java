@@ -63,6 +63,26 @@ public final class SqlGenerator {
     }
 
     /**
+     * Builds a {@code SELECT} that stops after two rows, the shortest statement able to tell an
+     * empty result, a single row and a duplicate apart. Loading the whole result set just to
+     * detect a duplicate would pull a large table into memory before failing.
+     *
+     * @param meta      the entity metadata
+     * @param condition the filter, may be {@code null}
+     * @param dialect   the active dialect
+     * @return the statement and its parameters
+     */
+    public static SqlAndParams selectOne(EntityMeta<?> meta, Condition<?> condition, SqlDialect dialect) {
+        String sql = "SELECT " + meta.columns().stream()
+                .map(column -> dialect.quote(column.columnName()))
+                .collect(Collectors.joining(", "))
+                + " FROM " + dialect.quoteQualified(meta.tableName());
+        List<Object> params = new ArrayList<>();
+        sql = appendWhere(sql, meta, condition, dialect, params);
+        return new SqlAndParams(sql + " LIMIT 2", params.toArray());
+    }
+
+    /**
      * Builds a {@code SELECT COUNT(1)}.
      *
      * @param meta      the entity metadata
@@ -194,7 +214,8 @@ public final class SqlGenerator {
 
     /**
      * Builds a {@code DELETE} for a condition. An empty condition is rejected so a bug cannot
-     * wipe the whole table.
+     * wipe the whole table, and {@link Condition} rejects the empty {@code NOT IN} that used to
+     * render an always true filter.
      *
      * @param meta      the entity metadata
      * @param condition the filter

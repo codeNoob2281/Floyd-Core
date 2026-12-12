@@ -13,6 +13,16 @@ import java.util.List;
  * <p>
  * Column indexes are resolved once per result set, so a wide result set is not scanned for
  * every column of every row.
+ * <p>
+ * A column holding SQL {@code NULL} is not written at all, which leaves whatever the field was
+ * initialised with. Two consequences are worth knowing:
+ * <ul>
+ *   <li>a primitive field ({@code int}, {@code boolean}) silently becomes {@code 0} /
+ *       {@code false} instead of failing;</li>
+ *   <li>a field declared with an initial value ({@code private int level = 1;}) keeps that value,
+ *       so the entity no longer reflects the {@code NULL} stored in the database.</li>
+ * </ul>
+ * Use wrapper types when {@code NULL} has to stay distinguishable from a default.
  *
  * @param <T> the entity type
  * @author floyd

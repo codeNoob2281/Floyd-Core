@@ -23,6 +23,10 @@ public class MySqlDialect extends AbstractSqlDialect {
         if (updateColumns == null || updateColumns.isEmpty()) {
             throw new IllegalArgumentException("Upsert requires at least one update column");
         }
+        // VALUES(col) is deprecated since MySQL 8.0.20 in favour of a row alias
+        // (INSERT ... AS new ON DUPLICATE KEY UPDATE col = new.col), but the alias needs 8.0.19+
+        // and MariaDB does not support it at all, so the deprecated form stays until the
+        // supported database range moves up.
         return " ON DUPLICATE KEY UPDATE " + updateColumns.stream()
                 .map(column -> quote(column) + " = VALUES(" + quote(column) + ")")
                 .collect(Collectors.joining(", "));
@@ -43,6 +47,12 @@ public class MySqlDialect extends AbstractSqlDialect {
         return MAX_PARAMETERS;
     }
 
+    /**
+     * Rewrites the statement as {@code INSERT IGNORE}, which skips a conflicting row. Unlike the
+     * {@code ON CONFLICT DO NOTHING} used by the other dialects it also downgrades data
+     * truncation, {@code NOT NULL} violations and conversion errors to warnings, so a malformed
+     * row is dropped as quietly as a duplicate.
+     */
     @Override
     public String insertIgnore(String baseInsertSql) {
         if (!baseInsertSql.startsWith("INSERT INTO")) {

@@ -28,7 +28,8 @@ public interface SqlSession extends AutoCloseable {
     <T> T selectById(Class<T> type, Object id);
 
     /**
-     * Loads at most one entity.
+     * Loads at most one entity. The statement stops after two rows, so a duplicate is detected
+     * without loading the whole result set.
      *
      * @param type      the entity class
      * @param condition the filter, may be {@code null}
@@ -83,6 +84,11 @@ public interface SqlSession extends AutoCloseable {
      * <p>
      * The conflicting row is never overwritten. Auto generated keys are not read back, so an
      * entity using {@code IdStrategy.AUTO} keeps a {@code null} id after the call.
+     * <p>
+     * PostgreSQL and SQLite only swallow unique key conflicts ({@code ON CONFLICT DO NOTHING}).
+     * MySQL uses {@code INSERT IGNORE}, which also downgrades data truncation, {@code NOT NULL}
+     * violations and conversion errors to warnings and drops the row: on MySQL a malformed
+     * entity is skipped as silently as a duplicate.
      *
      * @param entity the entity
      * @param <T>    the entity type
@@ -123,7 +129,8 @@ public interface SqlSession extends AutoCloseable {
     <T> int deleteById(Class<T> type, Object id);
 
     /**
-     * Deletes every matching row. An empty condition is rejected.
+     * Deletes every matching row. An empty condition is rejected, and so is an empty
+     * {@code NOT IN}, because either would match every row.
      *
      * @param type      the entity class
      * @param condition the filter
@@ -137,14 +144,16 @@ public interface SqlSession extends AutoCloseable {
      * <p>
      * In auto commit mode the whole batch runs inside one transaction, so it is atomic and avoids
      * one commit per row (on SQLite that difference is two orders of magnitude). Inside an
-     * existing transaction it simply joins it.
+     * existing transaction it simply joins it. Any failure, including a runtime exception raised
+     * while a value is converted, rolls the whole batch back.
      * <p>
      * Auto generated keys are not read back in batch mode; assign the key beforehand with
      * {@code IdStrategy.UUID} or {@code IdStrategy.SNOWFLAKE} when the key is needed afterwards.
      *
      * @param entities the entities, all of the same type
      * @param <T>      the entity type
-     * @return the number of affected rows
+     * @return the number of affected rows, where a driver reporting
+     *         {@link java.sql.Statement#SUCCESS_NO_INFO} counts each batch entry as one row
      */
     <T> int batchInsert(List<T> entities);
 

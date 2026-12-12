@@ -38,12 +38,33 @@ public final class SqlSessionFactory {
 
     /**
      * Creates a factory with the default metadata registry and id generators.
+     * <p>
+     * The snowflake generator uses the default node {@code (worker 1, datacenter 1)}, which is
+     * only safe when a single instance writes to the database. Two instances, or two servers
+     * sharing one database, must use {@link #SqlSessionFactory(ConnectionProvider, long, long)}
+     * with distinct node ids, otherwise {@code IdStrategy.SNOWFLAKE} keys collide.
      *
      * @param connectionProvider the connection source, for example {@code DatabaseManager}
      */
     public SqlSessionFactory(ConnectionProvider connectionProvider) {
         this(connectionProvider, new EntityMetaRegistry(), new UuidIdGenerator(), new SnowflakeIdGenerator(),
                 DEFAULT_BATCH_SIZE);
+    }
+
+    /**
+     * Creates a factory with a configured snowflake node.
+     * <p>
+     * Every instance sharing a database must pass a distinct worker or datacenter id, otherwise
+     * {@code IdStrategy.SNOWFLAKE} keys collide. The ids belong to the deployment, not to the
+     * database, so they cannot be derived from the connection.
+     *
+     * @param connectionProvider the connection source
+     * @param workerId           worker id, 0 to 31
+     * @param datacenterId       datacenter id, 0 to 31
+     */
+    public SqlSessionFactory(ConnectionProvider connectionProvider, long workerId, long datacenterId) {
+        this(connectionProvider, new EntityMetaRegistry(), new UuidIdGenerator(),
+                new SnowflakeIdGenerator(workerId, datacenterId), DEFAULT_BATCH_SIZE);
     }
 
     /**

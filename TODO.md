@@ -46,13 +46,13 @@ ORM 分期计划。P0–P5 已完成，本轮补齐「部分更新 + 冲突忽�
 
 - 动态表名 / 分库分表：MC 服务器生态的数据量未到该规模，`@Table` 保持静态
 - 关联映射（`@OneToMany` 等）：需要 join 时用 `RowMapper` 手写投影
-- 无条件 `DELETE`：`SqlSession#delete` 继续拒绝空条件
+- 无条件 `DELETE`：`SqlSession#delete` 继续拒绝空条件，`Condition#notIn` 拒绝空集合（否则渲染成恒真）
 
 ## 已知边界
 
 - `updateSelective` 以 `null` 判断列是否写入，基本类型（`int` / `boolean`）永远写入；需要「不更新」时改用包装类型
-- `insertIgnore` 不回填自增主键（MySQL `INSERT IGNORE` 冲突时返回 0），实体保持 `null` id
+- `insertIgnore` 不回填自增主键（MySQL `INSERT IGNORE` 冲突时返回 0），实体保持 `null` id；MySQL 的 `INSERT IGNORE` 还会把超长、非空违约、类型转换错误降级为警告并丢行，其他方言只吞唯一键冲突
 - 条件参数经 `TypeHandler#toParameter` 转换，但 `Condition#raw` 的参数原样绑定
-- `batchInsert` 不回填自增主键；自动提交模式下自动包一层事务
+- `batchInsert` 不回填自增主键；自动提交模式下自动包一层事务，运行时异常同样整体回滚；驱动返回 `SUCCESS_NO_INFO` 时按每条一行计数
 - SQLite 无 `getGeneratedKeys`，主键走 `RETURNING`；单语句参数上限 999
 - 方言在 `SqlSessionFactory` 构造时固定，切换数据库需重建 factory
