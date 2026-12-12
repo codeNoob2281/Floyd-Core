@@ -127,10 +127,29 @@
 | 方法 | 说明 |
 | --- | --- |
 | `new DatabaseManager(plugin, type, host, port, name, user, pass)` | 构造并设置连接池（10 连接） |
-| `set(type, host, port, name, user, pass, poolSize)` | 重新配置 |
+| `new DatabaseManager(..., pass, poolSize, jdbcProperties)` | 自定义池大小与驱动连接属性（`jdbcProperties` 交给 MySQL/PG 驱动，SQLite 忽略） |
+| `set(type, host, port, name, user, pass, poolSize[, jdbcProperties])` | 重新配置 |
+| `static buildJdbcUrl(type, host, port, name, dataFolder)` | 纯函数，只拼基础 URL |
 | `getConnection()` | 取连接，首次自动建池 |
 | `reconnect()` / `close()` | 重建 / 关闭 |
-| `getType()` | 当前方言 |
+| `getType()` / `getPoolSize()` / `jdbcUrl()` | 当前方言 / 池大小 / JDBC URL |
+
+## com.floyd.core.database.orm
+
+| 类型 | 说明 |
+| --- | --- |
+| `SqlSessionFactory` | ORM 入口：`openSession(...)`、`transactionTemplate()`；支持自定义雪花节点与批大小 |
+| `SqlSession` | 单连接工作单元：`selectById` / `selectOne` / `selectList` / `count` / `insert` / `insertIgnore` / `upsert` / `updateById` / `updateSelective` / `deleteById` / `delete` / `batchInsert` / `commit` / `rollback` |
+| `TransactionTemplate` | 事务模板：`execute` / `run` / `inTransaction`，嵌套用 savepoint |
+| `OrmOptions` | `workerId` / `datacenterId` / `batchSize` 调优（record） |
+| `annotation.Table` / `Id` / `IdStrategy` / `Column` / `Version` / `Enumerated` / `EnumType` / `Convert` | 实体映射注解 |
+| `meta.EntityMeta` / `ColumnMeta` / `EntityMetaRegistry` / `NamingStrategy` / `SnakeCaseNamingStrategy` | 实体元数据与命名 |
+| `type.TypeHandler` / `TypeHandlerRegistry`（+ `type.handler.*` 内置实现） | 类型处理器 |
+| `query.Condition` / `Sort` / `SFunction` / `LambdaMetadata` | 条件与排序 |
+| `dialect.SqlDialect` / `SqlDialects` / `SqlAndParams` | 方言 |
+| `id.IdGenerator` / `UuidIdGenerator` / `SnowflakeIdGenerator` | 主键生成器 |
+| `mapper.RowMapper` / `EntityRowMapper` | 行映射 |
+| `sql.SqlGenerator` / `InsertPlan` / `UpdatePlan` | SQL 生成（纯函数，可脱离数据库断言） |
 
 ## com.floyd.core.inventory
 
@@ -146,7 +165,7 @@
 | --- | --- |
 | `convert` | `TypeConverter`、`TypeConvertProvider`、`DefaultTypeConvertProvider`、`TypeConversionException` |
 | `collection` | `Trie`、`TrieNode` |
-| `util` | `StrUtil`、`FileUtil`、`DateUtil` |
+| `util` | `StrUtil`、`FileUtil`、`DateUtil`、`LogMessageFormatter` |
 
 ## com.floyd.core.convert
 

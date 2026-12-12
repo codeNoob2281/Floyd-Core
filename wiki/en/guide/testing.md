@@ -42,6 +42,10 @@ Stack: JUnit 5.11.0 + Mockito 5.21.0 (no `spring-test` module).
 | `BaseTest` | Initializes `ConsoleLogger` in `@BeforeAll` | Plain unit tests that need logging |
 | `AbstractSpringTest` (extends `BaseTest`) | Additionally creates an `AnnotationConfigApplicationContext` and `mockStatic`s `FloydPlugin.getPluginDataPath()` | Tests that need a Spring context |
 
+::: tip ORM integration tests
+`OrmSqliteIntegrationTest` runs real SQL against a temporary file SQLite (`@TempDir` isolated) and only extends `BaseTest` (failure paths log), with no Spring context needed.
+:::
+
 Decision guide:
 
 ```

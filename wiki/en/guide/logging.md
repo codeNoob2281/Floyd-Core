@@ -1,6 +1,6 @@
 # Logging
 
-The logging module wraps Bukkit's `java.util.logging`, writes to both the console and a file, and supports `{}` placeholders.
+The logging module wraps Bukkit's `java.util.logging`, writes to both the console and a file, and formats `{}` placeholders with its own `LogMessageFormatter`. The library **does not depend on slf4j and bundles no binding**, leaving the host plugin free to choose one.
 
 ## Getting a Logger
 
@@ -27,7 +27,14 @@ logger.warn("Config value missing, fallback to {}", defaultValue);
 logger.error("Failed to save backpack of {}", uuid, exception);
 ```
 
-Placeholders are handled by SLF4J's `MessageFormatter`, so semantics match SLF4J; a trailing `Throwable` is detected as an exception rather than a placeholder argument.
+Placeholders are handled by the framework's own `LogMessageFormatter` (it no longer pulls slf4j's `MessageFormatter`); it matches the common slf4j subset:
+
+- `{}` is replaced in order by the next argument; leftover `{}` stay untouched when the arguments run out;
+- `\{}` is an escaped literal `{}`;
+- arrays are deep printed (`[a, b]`) instead of their identity hash;
+- a trailing `Throwable` argument is extracted as the error (its stack trace is printed) and does not consume a placeholder.
+
+One detail deliberately differs from slf4j: escaping is decided by the **parity** of the backslashes in front of the placeholder, while slf4j only looks at the previous character. `\\{}` (two backslashes) therefore stays a placeholder here and keeps both backslashes, where slf4j treats it as escaped and drops one. `StrUtil#format` exposes the same rule.
 
 ## Dual Output
 

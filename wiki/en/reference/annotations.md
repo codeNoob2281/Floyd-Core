@@ -88,6 +88,72 @@ public void clear(Player player) { }
 - The method must have a `Player` parameter
 - Console senders bypass the check
 
+## ORM Annotations
+
+For the `com.floyd.core.database.orm` PO ↔ table mapping, see [Database · ORM mapping and CRUD](/en/modules/database#orm-mapping-and-crud).
+
+### @Table
+
+Marks a persistable entity and declares its table.
+
+| Attribute | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `value` | `String` | Yes | Table name; `schema.table` is allowed (each part quoted separately) |
+
+- Target: `TYPE`
+
+### @Id
+
+Marks the primary key field; exactly one per entity.
+
+| Attribute | Type | Default | Notes |
+| --- | --- | --- | --- |
+| `strategy` | `IdStrategy` | `AUTO` | Key generation strategy |
+
+- `IdStrategy`: `AUTO` (database generated) / `INPUT` (caller assigned) / `UUID` / `SNOWFLAKE`
+- Target: `FIELD`
+
+### @Column
+
+Customizes the column a field maps to.
+
+| Attribute | Type | Default | Notes |
+| --- | --- | --- | --- |
+| `value` | `String` | `""` | Column name; empty = snake case naming strategy |
+| `ignore` | `boolean` | `false` | Do not persist this field |
+| `insertable` | `boolean` | `true` | Include in `INSERT` |
+| `updatable` | `boolean` | `true` | Include in `UPDATE` |
+
+- Target: `FIELD`
+
+### @Version
+
+Marks the optimistic locking column; an `UPDATE` appends `AND version = ?` and bumps the column.
+
+- The field must be `long` / `Long` / `int` / `Integer` and must not be the `@Id` field; the caller writes the initial value (usually 1)
+- `upsert` is rejected for a `@Version` entity
+- Target: `FIELD`
+
+### @Enumerated
+
+Declares how an enum field is stored.
+
+| Attribute | Type | Default | Notes |
+| --- | --- | --- | --- |
+| `value` | `EnumType` | `NAME` | `NAME` (stores `name()`) or `ORDINAL` |
+
+- Target: `FIELD`
+
+### @Convert
+
+Uses a `ValueConverter` to convert a field before binding and back when reading.
+
+| Attribute | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `value` | `Class<? extends ValueConverter<?, ?>>` | Yes | Converter class with a public no-arg constructor |
+
+- Target: `FIELD`
+
 ## Spring Annotations Used Alongside
 
 | Annotation | Purpose |

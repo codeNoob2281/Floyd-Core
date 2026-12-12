@@ -243,11 +243,109 @@ Export uses `getUnifyTypeStr()`, so CSV files can move across databases (PG → 
 
 | Topic | Detail |
 | --- | --- |
-| Transactions | Each builder acquires its own auto-commit connection; **no cross-statement transactions**. Manage a connection and `setAutoCommit(false)` yourself if needed |
+| Transactions | Each builder acquires its own auto-commit connection; the **builders alone do not span statements**. Use the ORM's `TransactionTemplate` below (or manage a connection and `setAutoCommit(false)` yourself) |
 | SQL injection | `where` parameters are bound; `defaultSqlVal`, table and column names are concatenated — never pass external input |
 | Leaks | Builders use try-with-resources, but `Select#execute` does not close the `ResultSet` explicitly (it closes with the connection) |
 | Threading | All JDBC calls are **blocking**. Large queries on the main thread will lag the server — use an async scheduler |
 | Dialect | Every builder reads `DatabaseManager.instance.getType()` on entry; an uninitialized instance throws NPE |
+
+## ORM mapping and CRUD
+
+> The SQL builders above commit each statement on its own and do not span statements. Use the ORM below when you need PO ↔ table mapping, lambda conditions or transactions.
+
+`com.floyd.core.database.orm` is a lightweight ORM on top of the SQL builders. The entry point is `SqlSessionFactory` (`@EnableDatabase` wires one for you):
+
+```java
+SqlSessionFactory factory = new SqlSessionFactory(databaseManager);
+TransactionTemplate transactions = factory.transactionTemplate();
+
+// Auto commit: every statement commits on its own
+try (SqlSession session = factory.openSession()) {
+    session.insert(entity);
+}
+
+// Transaction: one connection, committed on success, rolled back on a throwable
+transactions.run(session -> {
+    session.insert(first);
+    session.updateById(first);
+});
+```
+
+A `SqlSession` is not thread safe and must be closed; prefer going through `TransactionTemplate`. The `SqlSessionFactory(provider, workerId, datacenterId)` overload chooses the snowflake node; the batch size defaults to 500 and can be overridden with the five argument constructor or `OrmOptions`.
+
+### Entity mapping
+
+```java
+@Table("player_backpack")               // required, schema.table is allowed
+public class PlayerBackpack {
+    @Id(strategy = IdStrategy.INPUT)    // required, exactly one
+    private String playerUuid;
+    @Column("display_name")             // optional: when the column differs by convention
+    private String name;
+    @Column(ignore = true)              // a derived field that is not persisted
+    private int cachedTotal;
+    @Enumerated(EnumType.ORDINAL)       // enum storage, NAME by default
+    private Switch state;
+    private Instant createdAt;          // built-in type handler
+}
+```
+
+- Fields without `@Column` map through `SnakeCaseNamingStrategy` (`createdAt` → `created_at`).
+- `static` / `transient` / `@Column(ignore = true)` fields are skipped; a database generated key is never part of `INSERT`.
+- The class must be concrete; a missing `@Table`/`@Id`, a duplicate column, or more than one `@Id`/`@Version` throws `EntityMappingException` when the metadata is first built.
+- `@Column(insertable = false)` / `updatable = false` keep a column out of `INSERT` / `UPDATE`.
+- `@Convert(MyConverter.class)` uses a `ValueConverter` to store arbitrary types (for example `List<ItemStack>` as JSON); the converter needs a public no-arg constructor.
+
+### Primary key strategies (`IdStrategy`)
+
+| Strategy | Detail |
+| --- | --- |
+| `AUTO` | Database generated; a `Long` / `Integer` field, read back after the insert |
+| `INPUT` | Assigned by the caller, nothing generated |
+| `UUID` | A random `UUID` is assigned when the field is `null` |
+| `SNOWFLAKE` | A snowflake `Long` is assigned when the field is `null`; processes sharing a database need distinct worker/datacenter ids |
+
+An `AUTO` entity cannot use `upsert` (it needs an assigned key).
+
+### Built-in field types
+
+`TypeHandlerRegistry` registers `String`, `Integer`, `Long`, `Double`, `Float`, `Boolean`, `BigDecimal`, `UUID`, `byte[]`, `Instant`, `LocalDateTime`, `LocalDate` and enums (`@Enumerated`). Primitives are boxed automatically; use `@Convert` or register a custom `TypeHandler` for anything else.
+
+### CRUD (`SqlSession`)
+
+| Method | Detail |
+| --- | --- |
+| `selectById(type, id)` | By primary key, `null` when absent |
+| `selectOne(type, condition)` | At most one row; more than one throws `OrmException` |
+| `selectList(type, condition[, sort])` | Multiple rows |
+| `count(type, condition)` | Row count |
+| `insert(entity)` | Insert, fills the generated key |
+| `insertIgnore(entity)` | Skip a uniqueness conflict, other violations still fail |
+| `upsert(entity)` | Insert or update by primary key; rejected for a `@Version` entity |
+| `updateById(entity)` | Updates every updatable column |
+| `updateSelective(entity)` | Updates only non-`null` fields (wrapper types; primitives always write) |
+| `deleteById(type, id)` / `delete(type, condition)` | Delete; an empty `delete` condition is rejected |
+| `batchInsert(list)` | Batched single statement, one transaction, any failure rolls back |
+
+### Conditions and sorting
+
+Conditions name columns through method references and bind parameters through the type handlers, so there is no hand written column name and no injection:
+
+```java
+Condition<PlayerBackpack> condition = Condition.where(PlayerBackpack.class)
+        .eq(PlayerBackpack::getOwner, uuid)
+        .ge(PlayerBackpack::getLevel, 2)
+        .or(Condition.where(PlayerBackpack.class).isNull(PlayerBackpack::getName));
+
+List<PlayerBackpack> rows = session.selectList(PlayerBackpack.class, condition,
+        Sort.desc(PlayerBackpack.class, PlayerBackpack::getLevel).thenAsc(PlayerBackpack::getId));
+```
+
+Supports `eq / ne / gt / ge / lt / le / like / isNull / isNotNull / between / in / notIn / and / or / raw`. Empty conditions and an empty `notIn` are rejected (the always true filter used to let a `DELETE` wipe the table). `Sort` supports `asc` / `desc` with `thenAsc` / `thenDesc`.
+
+### Transactions
+
+`TransactionTemplate.execute/run` binds one `SqlSession` and connection to the thread: commit on normal return, rollback on a throwable. A nested call reuses the outer transaction and only creates a savepoint, so a failing inner block rolls back to that savepoint. You can also call `session.commit()` / `rollback()` on a non auto commit session. The optimistic-lock version write-back reaches the entity only after the transaction commits.
 
 ## ORM optimistic locking (`@Version`)
 

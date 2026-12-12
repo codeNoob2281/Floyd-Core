@@ -9,13 +9,15 @@
 | `isBlank(String)` | `null` 或全空白 |
 | `emptyIfNull(String)` | `null` → `""` |
 | `defaultIfBlank(String, String)` | 空白时返回默认值 |
-| `format(String, Object...)` | SLF4J 风格 `{}` 占位符；最后一个参数为异常时追加堆栈 |
+| `format(String, Object...)` | `{}` 占位符（`LogMessageFormatter`）；`\{}` 转义、数组深打印、最后一个参数为异常时追加堆栈 |
 | `getStackTraceString(Throwable)` | 异常堆栈转字符串 |
 
 ```java
 String name = StrUtil.defaultIfBlank(input, "unknown");
 logger.error(StrUtil.format("Failed to load {}", file));
 ```
+
+占位符语义详见[日志系统](/guide/logging)。注意转义按反斜杠奇偶判定：`\\{}` 仍当占位符并保留两个反斜杠（与 slf4j 不同）。
 
 ## FileUtil
 

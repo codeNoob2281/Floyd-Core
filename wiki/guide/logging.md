@@ -1,6 +1,6 @@
 # 日志系统
 
-日志模块把 Bukkit 的 `java.util.logging` 包了一层，同时写入控制台和文件，并支持 `{}` 占位符。
+日志模块把 Bukkit 的 `java.util.logging` 包了一层，同时写入控制台和文件，并用自带的 `LogMessageFormatter` 支持 `{}` 占位符。库本身**不依赖 slf4j，也不打包任何 binding**，宿主插件自己用什么都行。
 
 ## 获取 Logger
 
@@ -27,7 +27,14 @@ logger.warn("Config value missing, fallback to {}", defaultValue);
 logger.error("Failed to save backpack of {}", uuid, exception);
 ```
 
-占位符由 SLF4J 的 `MessageFormatter` 处理，与 SLF4J 语义一致；最后一个参数是 `Throwable` 时自动识别为异常而不是占位符参数。
+占位符由框架自带的 `LogMessageFormatter` 处理（不再依赖 slf4j 的 `MessageFormatter`），行为对齐 slf4j 的常用子集：
+
+- `{}` 按顺序被下一个参数替换；参数用尽后剩余的 `{}` 原样保留；
+- `\{}` 是转义后的字面量 `{}`；
+- 数组会被深打印（`[a, b]`）而不是对象标识哈希；
+- 最后一个参数若是 `Throwable`，会被当作异常提取（打印堆栈），不占用占位符。
+
+与 slf4j 有一处**刻意不同**：是否转义按占位符前反斜杠的**奇偶**判断，而 slf4j 只看前一个字符。因此 `\\{}`（两个反斜杠）在框架里仍视为占位符并保留两个反斜杠，slf4j 会当作转义并吃掉一个。`StrUtil#format` 暴露的也是这个规则。
 
 ## 双通道输出
 

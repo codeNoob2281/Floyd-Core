@@ -88,6 +88,72 @@ public void clear(Player player) { }
 - 方法参数中必须有一个 `Player`
 - 参数中含控制台发送者时直接放行
 
+## ORM 注解
+
+用于 `com.floyd.core.database.orm` 的 PO ↔ 表映射，详见[数据库 · ORM 映射与读写](/modules/database#orm-映射与读写)。
+
+### @Table
+
+标记可持久化实体并声明表名。
+
+| 属性 | 类型 | 必填 | 说明 |
+| --- | --- | --- | --- |
+| `value` | `String` | 是 | 表名，允许 `schema.table`（各段分别加引号） |
+
+- 目标：`TYPE`
+
+### @Id
+
+标记主键字段，每个实体恰好一个。
+
+| 属性 | 类型 | 默认 | 说明 |
+| --- | --- | --- | --- |
+| `strategy` | `IdStrategy` | `AUTO` | 主键生成策略 |
+
+- `IdStrategy`：`AUTO`（数据库自增）/ `INPUT`（调用方赋值）/ `UUID` / `SNOWFLAKE`
+- 目标：`FIELD`
+
+### @Column
+
+自定义字段映射的列。
+
+| 属性 | 类型 | 默认 | 说明 |
+| --- | --- | --- | --- |
+| `value` | `String` | `""` | 列名，空 = 按蛇形命名策略 |
+| `ignore` | `boolean` | `false` | 不持久化该字段 |
+| `insertable` | `boolean` | `true` | 是否参与 `INSERT` |
+| `updatable` | `boolean` | `true` | 是否参与 `UPDATE` |
+
+- 目标：`FIELD`
+
+### @Version
+
+标记乐观锁列，`UPDATE` 追加 `AND version = ?` 并把版本列 +1。
+
+- 字段只能是 `long` / `Long` / `int` / `Integer`，不能与 `@Id` 同字段；初始值由调用方写入（通常 1）
+- `upsert` 对带 `@Version` 的实体拒绝
+- 目标：`FIELD`
+
+### @Enumerated
+
+声明枚举字段的存储方式。
+
+| 属性 | 类型 | 默认 | 说明 |
+| --- | --- | --- | --- |
+| `value` | `EnumType` | `NAME` | `NAME`（存 `name()`）或 `ORDINAL`（存序号） |
+
+- 目标：`FIELD`
+
+### @Convert
+
+用 `ValueConverter` 在入库前转换字段值、读取时转回。
+
+| 属性 | 类型 | 必填 | 说明 |
+| --- | --- | --- | --- |
+| `value` | `Class<? extends ValueConverter<?, ?>>` | 是 | 转换器类，需公共无参构造器 |
+
+- 目标：`FIELD`
+
 ## 配合使用的 Spring 注解
 
 | 注解 | 用途 |

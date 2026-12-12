@@ -82,6 +82,8 @@ public class EventRegistry {
 
 此外，所有 `PluginSettingsHolder` / `I18nMessageHolder` 的 `@Component` 实现也会被收集，见[配置管理](/guide/configuration)与[国际化](/guide/i18n)。
 
+标注 `@EnableDatabase` 时，`FloydDatabaseConfiguration` 会额外提供 `databaseManager`、`floydTypeHandlerRegistry`、`floydEntityMetaRegistry`、`floydSqlDialect`、`sqlSessionFactory`、`transactionTemplate`（仅在启用时装配，未标注则完全不建池），详见[数据库](/modules/database)。
+
 ## 依赖注入
 
 构造器注入是首选写法，框架自身的 Bean 也全部使用它：
