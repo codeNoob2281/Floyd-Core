@@ -271,3 +271,40 @@ Contract:
 | `upsert` | Throws `OrmException` for a `@Version` entity: overwriting by primary key would bypass the lock, use `updateById` |
 | `insert` / `batchInsert` / `delete` | Not covered by the lock; the caller supplies the version on insert (usually 1) |
 | Type | A `@Version` field must be `long` / `Long` / `int` / `Integer` and must not be the `@Id` field |
+
+## Database auto-configuration (`@EnableDatabase`)
+
+Annotate the plugin main class with `@EnableDatabase` and the framework creates the connection pool and wires the whole ORM; without it the database is never touched (no pool, ORM dormant), so a plugin that only uses the framework pays nothing.
+
+```java
+@EnableDatabase
+public class MyPlugin extends FloydPlugin { ... }
+```
+
+`FloydPlugin` detects the annotation and registers `FloydDatabaseConfiguration`, which builds the `DatabaseManager` from the framework `database.*` settings and declares the whole ORM chain (`TypeHandlerRegistry`, `EntityMetaRegistry`, `SqlDialect`, `SqlSessionFactory`, `TransactionTemplate`) right there in the same class.
+
+`database.*` settings (provided by the framework `DatabaseSettings`, registered **only when `@EnableDatabase` is present**, so plugins that do not opt in never grow these keys):
+
+| Key | Default | Meaning |
+| --- | --- | --- |
+| `database.type` | `SQLITE` | `SQLITE` / `MYSQL` / `PGSQL`, case insensitive |
+| `database.host` / `port` / `name` / `user` / `password` | `127.0.0.1` / `3306` / `floyd` / `root` / empty | MySQL / PostgreSQL only; SQLite uses `name` as the file name |
+| `database.jdbc-properties` | `useSSL=false&allowPublicKeyRetrieval=true` | Appended to the MySQL / PostgreSQL URL, ignored for SQLite |
+| `database.pool-size` | `10` | Pool size; SQLite is forced to 1 |
+
+Wired beans:
+
+| Bean name | Type |
+| --- | --- |
+| `databaseManager` | `DatabaseManager` (also the `ConnectionProvider`) |
+| `floydTypeHandlerRegistry` | `TypeHandlerRegistry` |
+| `floydEntityMetaRegistry` | `EntityMetaRegistry` (snake case naming) |
+| `floydSqlDialect` | `SqlDialect` (derived from `ConnectionProvider#getType()`) |
+| `sqlSessionFactory` | `SqlSessionFactory` |
+| `transactionTemplate` | `TransactionTemplate` (i.e. `sqlSessionFactory.transactionTemplate()`) |
+
+The plugin only needs `@Autowired SqlSessionFactory` / `TransactionTemplate`; override any wired bean with a bean of the same name.
+
+Tuning: define an `OrmOptions` bean (`workerId` / `datacenterId` / `batchSize`) to change the snowflake node and batch size; without it `OrmOptions.defaults()` (1/1/500) is used. Override any wired bean with a bean of the same name.
+
+Implementation note: `FloydDatabaseConfiguration` is deliberately not annotated with `@Configuration` — it sits under `com.floyd.core`, which every plugin scans, so a stereotype would create a pool even for plugins that did not opt in; `FloydPlugin` registers it as a lite configuration when it sees `@EnableDatabase`. Because being registered already means the database is enabled, the ORM beans are plain `@Bean` methods of that class — no extra presence check and no `BeanDefinitionRegistryPostProcessor`. `DatabaseSettings` is likewise a bean declared there (not a `@Component`), so an opted-out plugin never generates the `database.*` keys.

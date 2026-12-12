@@ -301,3 +301,40 @@ transactions.run(session -> {
     // ... 同一事务内更新从表
 });
 ```
+
+## 数据库自动装配（`@EnableDatabase`）
+
+在插件主类上标注 `@EnableDatabase`，框架就会创建连接池并装配整套 ORM；不标注则完全不碰数据库（不建连接池、ORM 休眠），只用框架不用数据库的插件零负担。
+
+```java
+@EnableDatabase
+public class MyPlugin extends FloydPlugin { ... }
+```
+
+`FloydPlugin` 检测到该注解后会注册 `FloydDatabaseConfiguration`，它读取框架自带的 `database.*` 配置创建 `DatabaseManager`，并直接声明 `TypeHandlerRegistry`、`EntityMetaRegistry`、`SqlDialect`、`SqlSessionFactory`、`TransactionTemplate` 这几个 ORM Bean —— 全部集中在这一个配置类里。
+
+`database.*` 配置项（框架 `DatabaseSettings` 提供，**仅启用 `@EnableDatabase` 时**才注册，未启用的插件不会生成这些键）：
+
+| 键 | 默认 | 说明 |
+| --- | --- | --- |
+| `database.type` | `SQLITE` | `SQLITE` / `MYSQL` / `PGSQL`，大小写不敏感 |
+| `database.host` / `port` / `name` / `user` / `password` | `127.0.0.1` / `3306` / `floyd` / `root` / 空 | MySQL / PostgreSQL 生效；SQLite 只用 `name` 作为数据目录内文件名 |
+| `database.jdbc-properties` | `useSSL=false&allowPublicKeyRetrieval=true` | 追加到 MySQL / PostgreSQL 的 URL，SQLite 忽略 |
+| `database.pool-size` | `10` | 连接池大小；SQLite 强制为 1 |
+
+自动装配的 Bean：
+
+| Bean 名 | 类型 |
+| --- | --- |
+| `databaseManager` | `DatabaseManager`（同时是 `ConnectionProvider`） |
+| `floydTypeHandlerRegistry` | `TypeHandlerRegistry` |
+| `floydEntityMetaRegistry` | `EntityMetaRegistry`（蛇形命名） |
+| `floydSqlDialect` | `SqlDialect`（由 `ConnectionProvider#getType()` 推导） |
+| `sqlSessionFactory` | `SqlSessionFactory` |
+| `transactionTemplate` | `TransactionTemplate`（即 `sqlSessionFactory.transactionTemplate()`） |
+
+插件只需 `@Autowired SqlSessionFactory` / `TransactionTemplate` 即可；任一装配项都可用**同名 Bean** 覆盖。
+
+可调项：定义一个 `OrmOptions` Bean（`workerId` / `datacenterId` / `batchSize`）覆盖雪花节点与批大小，不定义则用 `OrmOptions.defaults()`（1/1/500）。覆盖任一装配项用**同名 Bean** 声明即可。
+
+实现细节：`FloydDatabaseConfiguration` 有意不加 `@Configuration`（它位于被所有插件扫描的 `com.floyd.core` 下，加了注解会导致未启用的插件也建连接池），而由 `FloydPlugin` 在检测到 `@EnableDatabase` 时显式注册为 lite 配置；由于「被注册」本身就等价于「数据库已启用」，ORM Bean 直接作为它的 `@Bean` 声明即可，无需额外的条件判断或 `BeanDefinitionRegistryPostProcessor`。`DatabaseSettings` 同样由它声明为 Bean（不是 `@Component`），未启用的插件不会生成 `database.*` 配置项。

@@ -42,6 +42,15 @@ public class EntityMetaRegistry {
         this(new TypeHandlerRegistry(), new SnakeCaseNamingStrategy());
     }
 
+    /**
+     * Creates a registry with the given handler registry and the default snake case naming.
+     *
+     * @param typeHandlers the type handler registry shared with sessions
+     */
+    public EntityMetaRegistry(TypeHandlerRegistry typeHandlers) {
+        this(typeHandlers, new SnakeCaseNamingStrategy());
+    }
+
     public EntityMetaRegistry(TypeHandlerRegistry typeHandlers, NamingStrategy namingStrategy) {
         this.typeHandlers = typeHandlers;
         this.namingStrategy = namingStrategy;

@@ -7,6 +7,7 @@
 - `DatabaseManager` accepts a pool size and extra JDBC URL query parameters (`mysql-connector` accounts using `caching_sha2_password` over a non SSL connection need `allowPublicKeyRetrieval=true`); the previous seven argument constructors remain
 - `DatabaseManager` applies `journal_mode=WAL`, `busy_timeout=5000` and `synchronous=NORMAL` to SQLite so a single file survives concurrent read/write
 - `DatabaseManager#buildJdbcUrl` is a pure static helper, so the URL rules can be asserted without a Bukkit runtime
+- `@EnableDatabase` on a plugin main class makes `FloydPlugin` register `FloydDatabaseConfiguration`, which builds the connection pool from the framework owned `database.*` settings and declares the whole ORM chain (`TypeHandlerRegistry`, `EntityMetaRegistry`, `SqlDialect`, `SqlSessionFactory`, `TransactionTemplate`); without the annotation nothing is created, so plugins that do not use a database are unaffected. `OrmOptions` customises the snowflake node and batch size, and a plugin can override any bean by reusing its published name
 
 ### Behavior Changes
 - `SqlSession#upsert` rejects an entity declaring `@Version`: overwriting a row by primary key would bypass the optimistic lock, use `updateById` instead
