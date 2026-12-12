@@ -25,6 +25,9 @@ public abstract class Column implements Syntax {
     /**
      * Builds a column definition for an explicit database type, without touching the
      * {@code DatabaseManager} singleton.
+     * <p>
+     * The switch is exhaustive on purpose: a new {@code DatabaseType} constant breaks the build
+     * here instead of silently falling through to a runtime exception.
      *
      * @param column the column field
      * @param type   target database type
@@ -35,9 +38,6 @@ public abstract class Column implements Syntax {
             case PGSQL -> new pgsql_impl(column, type);
             case SQLITE -> new sqlite_impl(column, type);
             case MYSQL -> new mysql_impl(column, type);
-            default -> throw new UnsupportedOperationException(
-                    "Database type: " + type + " not supported with COLUMN"
-            );
         };
     }
 

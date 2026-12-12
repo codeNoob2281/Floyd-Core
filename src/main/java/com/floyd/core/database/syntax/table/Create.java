@@ -28,6 +28,9 @@ public abstract class Create implements Syntax {
     /**
      * Builds a DDL statement for an explicit database type, without touching the
      * {@code DatabaseManager} singleton.
+     * <p>
+     * The switch is exhaustive on purpose: a new {@code DatabaseType} constant breaks the build
+     * here instead of silently falling through to a runtime exception.
      *
      * @param type target database type
      * @return a DDL builder rendering for the given dialect
@@ -36,9 +39,6 @@ public abstract class Create implements Syntax {
         Create create = switch (type) {
             case PGSQL, SQLITE -> new pgsql_sqlite_impl();
             case MYSQL -> new mysql_impl();
-            default -> throw new UnsupportedOperationException(
-                    "Database type: " + type + " not supported with CREATE"
-            );
         };
         create.databaseType = type;
         return create;
