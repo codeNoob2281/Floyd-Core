@@ -3,6 +3,7 @@ package com.floyd.core.database.orm.support;
 import com.floyd.core.database.orm.annotation.Id;
 import com.floyd.core.database.orm.annotation.IdStrategy;
 import com.floyd.core.database.orm.annotation.Table;
+import com.floyd.core.database.orm.annotation.Version;
 
 import java.time.Instant;
 import java.util.UUID;
@@ -220,5 +221,42 @@ public final class TestEntities {
      */
     public enum Switch {
         ON, OFF
+    }
+
+    /**
+     * Caller assigned primary key plus an optimistic locking column.
+     */
+    @Table("versioned_row")
+    public static class VersionedRow {
+
+        @Id(strategy = IdStrategy.INPUT)
+        private String id;
+        private String name;
+        @Version
+        private long version;
+
+        public String getId() {
+            return id;
+        }
+
+        public void setId(String id) {
+            this.id = id;
+        }
+
+        public String getName() {
+            return name;
+        }
+
+        public void setName(String name) {
+            this.name = name;
+        }
+
+        public long getVersion() {
+            return version;
+        }
+
+        public void setVersion(long version) {
+            this.version = version;
+        }
     }
 }

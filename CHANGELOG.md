@@ -1,5 +1,20 @@
 # Changelog
 
+## [1.0.7] - 2026-12-12
+
+### Features
+- ORM optimistic locking: `@Version` on a `long`/`int` field makes `updateById` / `updateSelective` bump the column and append `AND <version> = ?`, so two writers racing on the same row cannot both commit; the loser gets `0` affected rows
+- `DatabaseManager` accepts a pool size and extra JDBC URL query parameters (`mysql-connector` accounts using `caching_sha2_password` over a non SSL connection need `allowPublicKeyRetrieval=true`); the previous seven argument constructors remain
+- `DatabaseManager` applies `journal_mode=WAL`, `busy_timeout=5000` and `synchronous=NORMAL` to SQLite so a single file survives concurrent read/write
+- `DatabaseManager#buildJdbcUrl` is a pure static helper, so the URL rules can be asserted without a Bukkit runtime
+
+### Behavior Changes
+- `SqlSession#upsert` rejects an entity declaring `@Version`: overwriting a row by primary key would bypass the optimistic lock, use `updateById` instead
+- `DatabaseManager#getMinimumIdle` follows the pool size instead of a hard coded two, so a pool size of one is honoured
+
+### Bug Fixes
+- `LambdaMetadata` resolves the entity class of a `Condition` method reference through the lambda's own class loader, not the thread context loader: on a Bukkit main thread the context loader is the server loader, which cannot see plugin entities and threw `ClassNotFoundException`
+
 ## [Unreleased]
 
 ### Behavior Changes

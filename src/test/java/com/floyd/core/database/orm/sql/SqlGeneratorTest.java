@@ -206,4 +206,43 @@ public class SqlGeneratorTest {
 
         assertEquals("\"game\".\"player_backpack\"", dialect.quoteQualified("game.player_backpack"));
     }
+
+    @Test
+    public void testUpdateById_VersionedEntityBumpsAndFiltersOnTheVersion() {
+        EntityMeta<TestEntities.VersionedRow> versioned = registry.require(TestEntities.VersionedRow.class);
+
+        UpdatePlan mySqlPlan = SqlGenerator.updateById(versioned, mySql);
+        assertEquals("UPDATE `versioned_row` SET `name` = ?, `version` = `version` + 1"
+                + " WHERE `id` = ? AND `version` = ?", mySqlPlan.sql());
+        assertEquals(List.of("name"), mySqlPlan.columns().stream().map(ColumnMeta::property).toList());
+        assertTrue(mySqlPlan.isVersioned());
+
+        UpdatePlan pgPlan = SqlGenerator.updateById(versioned, postgreSql);
+        assertEquals("UPDATE \"versioned_row\" SET \"name\" = ?, \"version\" = \"version\" + 1"
+                + " WHERE \"id\" = ? AND \"version\" = ?", pgPlan.sql());
+    }
+
+    @Test
+    public void testUpdateById_NonVersionedEntityHasNoVersionFilter() {
+        UpdatePlan plan = SqlGenerator.updateById(backpack, mySql);
+
+        assertEquals(false, plan.isVersioned());
+        assertTrue(!plan.sql().contains("`version`"));
+    }
+
+    @Test
+    public void testInsert_VersionColumnIsInsertable() {
+        EntityMeta<TestEntities.VersionedRow> versioned = registry.require(TestEntities.VersionedRow.class);
+        InsertPlan plan = SqlGenerator.insert(versioned, mySql);
+
+        assertEquals("INSERT INTO `versioned_row` (`id`, `name`, `version`) VALUES (?, ?, ?)", plan.sql());
+    }
+
+    @Test
+    public void testUpsert_RejectsVersionedEntity() {
+        EntityMeta<TestEntities.VersionedRow> versioned = registry.require(TestEntities.VersionedRow.class);
+        OrmException exception = assertThrows(OrmException.class,
+                () -> SqlGenerator.upsert(versioned, mySql));
+        assertTrue(exception.getMessage().contains("use updateById instead"));
+    }
 }

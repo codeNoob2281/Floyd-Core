@@ -7,6 +7,7 @@ import com.floyd.core.database.orm.annotation.Enumerated;
 import com.floyd.core.database.orm.annotation.Id;
 import com.floyd.core.database.orm.annotation.IdStrategy;
 import com.floyd.core.database.orm.annotation.Table;
+import com.floyd.core.database.orm.annotation.Version;
 import com.floyd.core.database.orm.converter.ValueConverter;
 import com.floyd.core.database.orm.exception.EntityMappingException;
 import com.floyd.core.database.orm.type.TypeHandler;
@@ -101,6 +102,7 @@ public class EntityMetaRegistry {
         Set<String> columnNames = new HashSet<>();
         ColumnMeta idColumn = null;
         IdStrategy idStrategy = null;
+        ColumnMeta versionColumn = null;
 
         for (Class<?> current : hierarchyOf(type)) {
             for (Field field : current.getDeclaredFields()) {
@@ -127,16 +129,36 @@ public class EntityMetaRegistry {
                     validateIdStrategy(type, field, idStrategy);
                 }
 
+                Version version = field.getAnnotation(Version.class);
+                boolean isVersion = version != null;
+                if (isVersion) {
+                    if (isId) {
+                        throw new EntityMappingException("Entity " + type.getName()
+                                + " cannot mark the @Id field '" + field.getName() + "' as @Version");
+                    }
+                    if (versionColumn != null) {
+                        throw new EntityMappingException("Entity " + type.getName()
+                                + " declares more than one @Version field");
+                    }
+                    validateVersionField(type, field);
+                }
+
                 boolean databaseGenerated = isId && idStrategy == IdStrategy.AUTO;
                 boolean insertable = !databaseGenerated && (column == null || column.insertable());
-                boolean updatable = !isId && (column == null || column.updatable());
+                // The version column participates in UPDATE, but its new value is rendered as an
+                // expression (version + 1) rather than a bound parameter, so it must not be part
+                // of the bound SET list. SqlGenerator knows it through EntityMeta#versionColumn.
+                boolean updatable = !isId && !isVersion && (column == null || column.updatable());
                 TypeHandler<?> typeHandler = resolveTypeHandler(field);
 
                 ColumnMeta meta = new ColumnMeta(field.getName(), columnName, field.getType(), typeHandler,
-                        Accessor.of(field), isId, databaseGenerated, insertable, updatable);
+                        Accessor.of(field), isId, databaseGenerated, insertable, updatable, isVersion);
                 columns.add(meta);
                 if (isId) {
                     idColumn = meta;
+                }
+                if (isVersion) {
+                    versionColumn = meta;
                 }
             }
         }
@@ -150,7 +172,7 @@ public class EntityMetaRegistry {
 
         @SuppressWarnings({"unchecked", "rawtypes"})
         EntityMeta<?> meta = new EntityMeta(type, table.value(), idStrategy, idColumn, columns,
-                insertColumns, updatableColumns, EntityMeta.factoryOf(type));
+                insertColumns, updatableColumns, versionColumn, EntityMeta.factoryOf(type));
         return meta;
     }
 
@@ -176,6 +198,17 @@ public class EntityMetaRegistry {
             throw new EntityMappingException("Entity " + entityType.getName() + " declares @Id(strategy = "
                     + strategy + ") on " + field.getName() + " of type " + fieldType.getSimpleName()
                     + ", which is not supported by that strategy");
+        }
+    }
+
+    private static void validateVersionField(Class<?> entityType, Field field) {
+        Class<?> fieldType = field.getType();
+        boolean valid = fieldType == Long.class || fieldType == long.class
+                || fieldType == Integer.class || fieldType == int.class;
+        if (!valid) {
+            throw new EntityMappingException("Entity " + entityType.getName() + " declares @Version on "
+                    + field.getName() + " of type " + fieldType.getSimpleName()
+                    + ", which is not supported; use long, Long, int or Integer");
         }
     }
 

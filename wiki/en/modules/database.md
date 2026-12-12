@@ -246,3 +246,28 @@ Export uses `getUnifyTypeStr()`, so CSV files can move across databases (PG → 
 | Leaks | Builders use try-with-resources, but `Select#execute` does not close the `ResultSet` explicitly (it closes with the connection) |
 | Threading | All JDBC calls are **blocking**. Large queries on the main thread will lag the server — use an async scheduler |
 | Dialect | Every builder reads `DatabaseManager.instance.getType()` on entry; an uninitialized instance throws NPE |
+
+## ORM optimistic locking (`@Version`)
+
+`com.floyd.core.database.orm` maps PO to table (`SqlSession` / `TransactionTemplate`). Concurrent writes use `@Version`:
+
+```java
+@Table("player_backpack")
+public class PlayerBackpack {
+    @Id(strategy = IdStrategy.INPUT)
+    private String playerUuid;
+    @Version
+    private long version;      // the caller writes 1 on the first row
+}
+```
+
+Contract:
+
+| Behavior | Detail |
+| --- | --- |
+| `updateById` / `updateSelective` | Renders `SET ..., version = version + 1 WHERE pk = ? AND version = ?`, using the entity's current version as the expected value |
+| Returns 1 | The write succeeded and the **in-memory version is incremented**, so the same instance can be saved again |
+| Returns 0 | The version was already changed by someone else, or the row is gone; no exception, the caller decides to reload or give up |
+| `upsert` | Throws `OrmException` for a `@Version` entity: overwriting by primary key would bypass the lock, use `updateById` |
+| `insert` / `batchInsert` / `delete` | Not covered by the lock; the caller supplies the version on insert (usually 1) |
+| Type | A `@Version` field must be `long` / `Long` / `int` / `Integer` and must not be the `@Id` field |

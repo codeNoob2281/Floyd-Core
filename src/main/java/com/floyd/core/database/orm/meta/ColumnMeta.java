@@ -18,6 +18,7 @@ public final class ColumnMeta {
     private final boolean databaseGenerated;
     private final boolean insertable;
     private final boolean updatable;
+    private final boolean version;
 
     ColumnMeta(String property,
                String columnName,
@@ -27,7 +28,8 @@ public final class ColumnMeta {
                boolean id,
                boolean databaseGenerated,
                boolean insertable,
-               boolean updatable) {
+               boolean updatable,
+               boolean version) {
         this.property = property;
         this.columnName = columnName;
         this.javaType = javaType;
@@ -37,6 +39,7 @@ public final class ColumnMeta {
         this.databaseGenerated = databaseGenerated;
         this.insertable = insertable;
         this.updatable = updatable;
+        this.version = version;
     }
 
     /**
@@ -109,6 +112,15 @@ public final class ColumnMeta {
      */
     public boolean isUpdatable() {
         return updatable;
+    }
+
+    /**
+     * Returns whether this column is the optimistic locking version.
+     *
+     * @return {@code true} when annotated with {@code @Version}
+     */
+    public boolean isVersion() {
+        return version;
     }
 
     /**

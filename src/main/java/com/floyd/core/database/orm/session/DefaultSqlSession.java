@@ -191,8 +191,15 @@ public final class DefaultSqlSession implements SqlSession {
         UpdatePlan plan = SqlGenerator.updateById(meta, dialect);
         try (PreparedStatement statement = connection.prepareStatement(plan.sql())) {
             int index = bindColumns(statement, plan.columns(), entity);
-            bind(meta.idColumn(), statement, index, id);
-            return statement.executeUpdate();
+            index = bind(meta.idColumn(), statement, index, id);
+            if (plan.isVersioned()) {
+                bind(plan.versionColumn(), statement, index, plan.versionColumn().read(entity));
+            }
+            int affected = statement.executeUpdate();
+            if (affected == 1) {
+                bumpVersion(meta, entity);
+            }
+            return affected;
         } catch (SQLException e) {
             throw failure("updateById", new SqlAndParams(plan.sql()), e);
         }
@@ -211,10 +218,40 @@ public final class DefaultSqlSession implements SqlSession {
         UpdatePlan plan = SqlGenerator.update(meta, columns, dialect);
         try (PreparedStatement statement = connection.prepareStatement(plan.sql())) {
             int index = bindColumns(statement, plan.columns(), entity);
-            bind(meta.idColumn(), statement, index, id);
-            return statement.executeUpdate();
+            index = bind(meta.idColumn(), statement, index, id);
+            if (plan.isVersioned()) {
+                bind(plan.versionColumn(), statement, index, plan.versionColumn().read(entity));
+            }
+            int affected = statement.executeUpdate();
+            if (affected == 1) {
+                bumpVersion(meta, entity);
+            }
+            return affected;
         } catch (SQLException e) {
             throw failure("updateSelective", new SqlAndParams(plan.sql()), e);
+        }
+    }
+
+    /**
+     * Increments the in-memory version of a successfully updated entity, keeping its declared
+     * numeric type. Callers can therefore save the same instance again without reloading.
+     *
+     * @param meta   the entity metadata
+     * @param entity the updated entity
+     * @param <T>    the entity type
+     */
+    private static <T> void bumpVersion(EntityMeta<T> meta, T entity) {
+        ColumnMeta versionColumn = meta.versionColumn();
+        if (versionColumn == null) {
+            return;
+        }
+        Object current = versionColumn.read(entity);
+        long next = (current instanceof Number number ? number.longValue() : 0L) + 1L;
+        Class<?> type = versionColumn.javaType();
+        if (type == Integer.class || type == int.class) {
+            versionColumn.write(entity, (int) next);
+        } else {
+            versionColumn.write(entity, next);
         }
     }
 
@@ -479,9 +516,10 @@ public final class DefaultSqlSession implements SqlSession {
     }
 
     @SuppressWarnings({"unchecked", "rawtypes"})
-    private void bind(ColumnMeta column, PreparedStatement statement, int index, Object value)
+    private int bind(ColumnMeta column, PreparedStatement statement, int index, Object value)
             throws SQLException {
         ((TypeHandler) column.typeHandler()).write(statement, index, value, dialect);
+        return index + 1;
     }
 
     private void bindParams(PreparedStatement statement, Object[] params) throws SQLException {

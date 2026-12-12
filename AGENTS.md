@@ -49,7 +49,7 @@ Floyd-Core 是 **Minecraft 插件开发框架**（库，不是可独立运行的
 - **DatabaseManager** — HikariCP 连接池（PostgreSQL / SQLite / MySQL），实现 `ConnectionProvider`
 - **syntax/** — 轻量 SQL 构建器（`Create` / `Select` / `Insert` / `Update` / `Delete` / `Show` / `Alter`），基于 `Field` 值对象，返回 `Map<String, Field<?>>`
 - **orm/** — ORM 层，PO ↔ 表映射，入口为 `SqlSessionFactory`
-  - `annotation`：`@Table`、`@Column`、`@Id`、`@Enumerated`、`@Convert`
+  - `annotation`：`@Table`、`@Column`、`@Id`、`@Version`、`@Enumerated`、`@Convert`
   - `meta`：`EntityMeta` / `ColumnMeta` / `EntityMetaRegistry`，按类缓存，字段用 `VarHandle` 读写
   - `type`：`TypeHandler` 与内置处理器，保留 SQL `NULL` 语义
   - `dialect`：`SqlDialect`，三种数据库的差异（引号、upsert、生成键、布尔绑定、参数上限）只在这里
@@ -60,6 +60,7 @@ Floyd-Core 是 **Minecraft 插件开发框架**（库，不是可独立运行的
   - `mapper`：`RowMapper` / `EntityRowMapper`
   - 主键策略：`AUTO` / `INPUT` / `UUID` / `SNOWFLAKE`
   - 写入：`insert`、`insertIgnore`、`upsert`、`updateById`、`updateSelective`、`batchInsert`
+  - 乐观锁：`@Version` 字段使 `updateById` / `updateSelective` 追加 `AND version = ?` 并把版本 +1，冲突返回 0 行；`upsert` 拒绝版本实体
   - 事务：`TransactionTemplate`，按线程绑定，嵌套用 savepoint，异常自动回滚
 
 分期状态与未完成事项见 [TODO.md](TODO.md)。

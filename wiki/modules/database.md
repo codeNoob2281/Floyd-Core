@@ -32,17 +32,33 @@ public class DatabaseConfig {
 }
 ```
 
-连接池参数（固定值）：
+连接池参数：
 
 | 参数 | 值 |
 | --- | --- |
-| `maximumPoolSize` | 10 |
-| `minimumIdle` | 2 |
+| `maximumPoolSize` | 构造器传入的 `poolSize`（旧构造器为 10） |
+| `minimumIdle` | `min(2, poolSize)`，池大小为 1 时即 1 |
 | `idleTimeout` | 60 000 ms |
 | `connectionTimeout` | 30 000 ms |
 | `maxLifetime` | 1 800 000 ms |
 
 `type` 大小写不敏感（内部 `toUpperCase()`），传入未知值会抛 `IllegalArgumentException: Unsupported database type`。
+
+### 连接池大小与 JDBC 参数
+
+```java
+// poolSize 必须 >= 1；jdbcProperties 会编码后追加到 MySQL / PostgreSQL 的 URL
+new DatabaseManager(plugin, "MYSQL", host, port, name, user, pass,
+        16, Map.of("useSSL", "false", "allowPublicKeyRetrieval", "true"));
+```
+
+- MySQL 8 的 `caching_sha2_password` 账号在**非 SSL** 连接下必须带 `allowPublicKeyRetrieval=true`，否则握手失败；这是把参数开放出来的主要原因。
+- SQLite 的 URL 是本地文件，`jdbcProperties` 会被忽略。
+- `DatabaseManager#buildJdbcUrl(type, host, port, name, dataFolder, properties)` 是纯静态函数，可脱离 Bukkit 断言 URL 拼装规则。
+
+### SQLite 专用 PRAGMA
+
+`reconnect()` 后在 SQLite 上自动执行 `PRAGMA journal_mode=WAL`、`PRAGMA busy_timeout=5000`、`PRAGMA synchronous=NORMAL`：WAL 让读写不互相阻塞，`busy_timeout` 避免另一连接持锁时立即抛 `SQLITE_BUSY`，`synchronous=NORMAL` 在 WAL 下仍保证提交持久且不每次 fsync。
 
 ::: warning 单实例
 `DatabaseManager` 把实例存在**静态字段** `instance` 里，所有 SQL 构建器都通过它判断方言。一个插件同时只能持有一套连接配置；需要多数据源时请自行管理 `DataSource` 并直接使用 JDBC。
@@ -246,3 +262,42 @@ Backup.importCsv("player_backpack", new File(dataDir, "backpack.csv"), "id");
 | 连接泄漏 | 构建器内部都用 try-with-resources，但 `Select#execute` 的 `ResultSet` 未显式关闭（随连接关闭），长事务场景请自行管理 |
 | 线程 | 所有 JDBC 调用都是**阻塞**的。在 Bukkit 主线程上执行大查询会卡服，建议放到异步调度器 |
 | 方言 | 所有构建器都在方法入口读 `DatabaseManager.instance.getType()`，未初始化会 NPE |
+
+## ORM 乐观锁（`@Version`）
+
+`com.floyd.core.database.orm` 提供 PO ↔ 表映射（`SqlSession` / `TransactionTemplate`）。并发写入用 `@Version` 做乐观锁：
+
+```java
+@Table("player_backpack")
+public class PlayerBackpack {
+    @Id(strategy = IdStrategy.INPUT)
+    private String playerUuid;
+    @Version
+    private long version;      // 首行由调用方写 1
+}
+```
+
+契约：
+
+| 行为 | 说明 |
+| --- | --- |
+| `updateById` / `updateSelective` | 生成 `SET ..., version = version + 1 WHERE pk = ? AND version = ?`，期望版本取自实体当前值 |
+| 返回 1 | 写入成功，**实体内存版本自动 +1**，可直接再保存 |
+| 返回 0 | 版本已被别人改过，或行已不存在；不抛异常，由调用方决定是重读还是放弃 |
+| `upsert` | 对带 `@Version` 的实体抛 `OrmException`：按主键覆盖会绕过乐观锁，请用 `updateById` |
+| `insert` / `batchInsert` / `delete` | 不参与乐观锁；插入时版本值由调用方给定（通常 1） |
+| 类型 | `@Version` 字段只能是 `long` / `Long` / `int` / `Integer`，且不能与 `@Id` 同字段 |
+
+典型用法（同一玩家被两个服同时写，只有先提交者胜出）：
+
+```java
+transactions.run(session -> {
+    int affected = session.updateById(meta);
+    if (affected == 0) {
+        boolean exists = session.selectById(PlayerBackpack.class, uuid) != null;
+        if (exists) throw new StaleWriteException();   // 版本冲突 → 整事务回滚
+        session.insert(meta);                          // 首次落库
+    }
+    // ... 同一事务内更新从表
+});
+```
