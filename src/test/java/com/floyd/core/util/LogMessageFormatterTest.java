@@ -102,6 +102,11 @@ public class LogMessageFormatterTest {
     }
 
     @Test
+    public void testFormat_DoubleBackslashKeepsThePlaceholder() {
+        assertEquals("a\\\\x", LogMessageFormatter.format("a\\\\{}", "x").message());
+    }
+
+    @Test
     public void testFormat_KeepsLoneBackslash() {
         assertEquals("path\\file {}", LogMessageFormatter.format("path\\file {}").message());
     }

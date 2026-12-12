@@ -8,7 +8,7 @@ import java.util.Map;
  * Formats log messages with {@code {}} placeholders, replacing the {@code MessageFormatter} that
  * used to be pulled from slf4j.
  * <p>
- * The behaviour matches the subset slf4j provides, which the logger and {@code StrUtil} relied on:
+ * The behaviour follows the subset slf4j provides, which the logger and {@code StrUtil} relied on:
  * <ul>
  *   <li>{@code {}} is replaced in order by the next argument;</li>
  *   <li>{@code \{} } is an escaped literal {@code {}};</li>
@@ -16,6 +16,11 @@ import java.util.Map;
  *   <li>a trailing {@link Throwable} argument is treated as the error, not as a placeholder value;</li>
  *   <li>leftover placeholders stay untouched when the arguments run out.</li>
  * </ul>
+ * One detail deliberately differs from slf4j: escaping is decided by the parity of the
+ * backslashes in front of the placeholder, while slf4j only looks at the previous character.
+ * {@code \\{}} (two backslashes) therefore stays a placeholder here and keeps both backslashes,
+ * where slf4j would treat it as escaped and drop one. The parity rule is the only sane one, and
+ * {@link StrUtil#format(String, Object...)} exposes it to downstream plugins.
  *
  * @author floyd
  */
