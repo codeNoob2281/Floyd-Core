@@ -23,6 +23,7 @@ public final class EntityMeta<T> {
     private final List<ColumnMeta> columns;
     private final List<ColumnMeta> insertColumns;
     private final List<ColumnMeta> updatableColumns;
+    private final ColumnMeta versionColumn;
     private final Supplier<T> factory;
 
     EntityMeta(Class<T> type,
@@ -32,6 +33,7 @@ public final class EntityMeta<T> {
                List<ColumnMeta> columns,
                List<ColumnMeta> insertColumns,
                List<ColumnMeta> updatableColumns,
+               ColumnMeta versionColumn,
                Supplier<T> factory) {
         this.type = type;
         this.tableName = tableName;
@@ -40,6 +42,7 @@ public final class EntityMeta<T> {
         this.columns = Collections.unmodifiableList(columns);
         this.insertColumns = Collections.unmodifiableList(insertColumns);
         this.updatableColumns = Collections.unmodifiableList(updatableColumns);
+        this.versionColumn = versionColumn;
         this.factory = factory;
     }
 
@@ -121,6 +124,24 @@ public final class EntityMeta<T> {
      */
     public List<ColumnMeta> updatableColumns() {
         return updatableColumns;
+    }
+
+    /**
+     * Returns the optimistic locking column, or {@code null} when the entity is not versioned.
+     *
+     * @return the version column
+     */
+    public ColumnMeta versionColumn() {
+        return versionColumn;
+    }
+
+    /**
+     * Returns whether the entity declares an optimistic locking column.
+     *
+     * @return {@code true} when a {@code @Version} field exists
+     */
+    public boolean isVersioned() {
+        return versionColumn != null;
     }
 
     /**

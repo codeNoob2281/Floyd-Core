@@ -9,13 +9,15 @@
 | `isBlank(String)` | `null` or whitespace only |
 | `emptyIfNull(String)` | `null` → `""` |
 | `defaultIfBlank(String, String)` | Returns the default when blank |
-| `format(String, Object...)` | SLF4J-style `{}` placeholders; a trailing exception appends its stack trace |
+| `format(String, Object...)` | `{}` placeholders (`LogMessageFormatter`); `\{}` escapes, arrays deep print, a trailing exception appends its stack trace |
 | `getStackTraceString(Throwable)` | Stack trace as a string |
 
 ```java
 String name = StrUtil.defaultIfBlank(input, "unknown");
 logger.error(StrUtil.format("Failed to load {}", file));
 ```
+
+See [Logging](/en/guide/logging) for the full placeholder rules. Escaping follows backslash parity: `\\{}` stays a placeholder and keeps both backslashes (unlike slf4j).
 
 ## FileUtil
 

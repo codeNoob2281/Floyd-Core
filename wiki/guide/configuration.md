@@ -26,6 +26,8 @@ i18n:
   locale: zh_cn
 ```
 
+另有一组 `DatabaseSettings`（`database.*`），但**仅当插件标注 `@EnableDatabase` 时**才注册，未启用则不会生成这些键；字段与默认值见[数据库](/modules/database)。
+
 ## 声明自己的配置项
 
 一个配置类 = 实现 `PluginSettingsHolder` 的 `@Component`，内部用静态常量声明属性：

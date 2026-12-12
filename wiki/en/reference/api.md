@@ -127,10 +127,29 @@ Key types by package, limited to the public surface (`com.floyd.core`).
 | Method | Description |
 | --- | --- |
 | `new DatabaseManager(plugin, type, host, port, name, user, pass)` | Configures the pool (10 connections) |
-| `set(type, host, port, name, user, pass, poolSize)` | Reconfigure |
+| `new DatabaseManager(..., pass, poolSize, jdbcProperties)` | Custom pool size and driver connection properties (`jdbcProperties` goes to the MySQL/PG driver, ignored for SQLite) |
+| `set(type, host, port, name, user, pass, poolSize[, jdbcProperties])` | Reconfigure |
+| `static buildJdbcUrl(type, host, port, name, dataFolder)` | Pure function, base URL only |
 | `getConnection()` | Get a connection, creating the pool lazily |
 | `reconnect()` / `close()` | Rebuild / close |
-| `getType()` | Current dialect |
+| `getType()` / `getPoolSize()` / `jdbcUrl()` | Current dialect / pool size / JDBC URL |
+
+## com.floyd.core.database.orm
+
+| Type | Description |
+| --- | --- |
+| `SqlSessionFactory` | ORM entry: `openSession(...)`, `transactionTemplate()`; custom snowflake node and batch size |
+| `SqlSession` | Single connection unit of work: `selectById` / `selectOne` / `selectList` / `count` / `insert` / `insertIgnore` / `upsert` / `updateById` / `updateSelective` / `deleteById` / `delete` / `batchInsert` / `commit` / `rollback` |
+| `TransactionTemplate` | Transaction template: `execute` / `run` / `inTransaction`, nested calls use savepoints |
+| `OrmOptions` | `workerId` / `datacenterId` / `batchSize` tuning (record) |
+| `annotation.Table` / `Id` / `IdStrategy` / `Column` / `Version` / `Enumerated` / `EnumType` / `Convert` | Entity mapping annotations |
+| `meta.EntityMeta` / `ColumnMeta` / `EntityMetaRegistry` / `NamingStrategy` / `SnakeCaseNamingStrategy` | Entity metadata and naming |
+| `type.TypeHandler` / `TypeHandlerRegistry` (with `type.handler.*` built-ins) | Type handlers |
+| `query.Condition` / `Sort` / `SFunction` / `LambdaMetadata` | Conditions and sorting |
+| `dialect.SqlDialect` / `SqlDialects` / `SqlAndParams` | Dialects |
+| `id.IdGenerator` / `UuidIdGenerator` / `SnowflakeIdGenerator` | Key generators |
+| `mapper.RowMapper` / `EntityRowMapper` | Row mapping |
+| `sql.SqlGenerator` / `InsertPlan` / `UpdatePlan` | SQL generation (pure functions, assertable without a database) |
 
 ## com.floyd.core.inventory
 
@@ -146,7 +165,7 @@ Key types by package, limited to the public surface (`com.floyd.core`).
 | --- | --- |
 | `convert` | `TypeConverter`, `TypeConvertProvider`, `DefaultTypeConvertProvider`, `TypeConversionException` |
 | `collection` | `Trie`, `TrieNode` |
-| `util` | `StrUtil`, `FileUtil`, `DateUtil` |
+| `util` | `StrUtil`, `FileUtil`, `DateUtil`, `LogMessageFormatter` |
 
 ## com.floyd.core.convert
 

@@ -70,6 +70,7 @@ public class OrmSqliteIntegrationTest extends BaseTest {
             statement.execute("CREATE TABLE player_home (id INTEGER PRIMARY KEY, owner TEXT, world TEXT)");
             statement.execute("CREATE TABLE player_token (id TEXT PRIMARY KEY, value TEXT)");
             statement.execute("CREATE TABLE empty_row (id INTEGER PRIMARY KEY AUTOINCREMENT)");
+            statement.execute("CREATE TABLE versioned_row (id TEXT PRIMARY KEY, name TEXT, version BIGINT NOT NULL)");
         }
     }
 
@@ -460,6 +461,165 @@ public class OrmSqliteIntegrationTest extends BaseTest {
             assertEquals(1L, session.count(TestEntities.Home.class, null));
             assertEquals("first", session.selectById(TestEntities.Home.class, 888L).getWorld());
         }
+    }
+
+    @Test
+    public void testUpdateById_VersionedEntityIncrementsTheVersion() {
+        TestEntities.VersionedRow row = versionedRow("v1", "first");
+        try (SqlSession session = factory.openSession()) {
+            session.insert(row);
+        }
+        assertEquals(1L, row.getVersion());
+
+        try (SqlSession session = factory.openSession()) {
+            TestEntities.VersionedRow loaded = session.selectById(TestEntities.VersionedRow.class, "v1");
+            loaded.setName("second");
+            assertEquals(1, session.updateById(loaded));
+            assertEquals(2L, loaded.getVersion());
+        }
+
+        try (SqlSession session = factory.openSession()) {
+            TestEntities.VersionedRow reloaded = session.selectById(TestEntities.VersionedRow.class, "v1");
+            assertEquals("second", reloaded.getName());
+            assertEquals(2L, reloaded.getVersion());
+        }
+    }
+
+    @Test
+    public void testUpdateById_StaleVersionIsRejectedAndLeavesTheRowUntouched() {
+        TestEntities.VersionedRow row = versionedRow("v2", "first");
+        try (SqlSession session = factory.openSession()) {
+            session.insert(row);
+        }
+
+        // Two sessions load the same version, then both try to update
+        TestEntities.VersionedRow first;
+        try (SqlSession session = factory.openSession()) {
+            first = session.selectById(TestEntities.VersionedRow.class, "v2");
+        }
+        TestEntities.VersionedRow second;
+        try (SqlSession session = factory.openSession()) {
+            second = session.selectById(TestEntities.VersionedRow.class, "v2");
+        }
+
+        first.setName("winner");
+        try (SqlSession session = factory.openSession()) {
+            assertEquals(1, session.updateById(first));
+        }
+
+        second.setName("loser");
+        try (SqlSession session = factory.openSession()) {
+            assertEquals(0, session.updateById(second));
+        }
+
+        try (SqlSession session = factory.openSession()) {
+            TestEntities.VersionedRow reloaded = session.selectById(TestEntities.VersionedRow.class, "v2");
+            assertEquals("winner", reloaded.getName());
+            assertEquals(2L, reloaded.getVersion());
+        }
+    }
+
+    @Test
+    public void testUpdateSelective_VersionedEntityAlsoChecksTheVersion() {
+        TestEntities.VersionedRow row = versionedRow("v3", "first");
+        try (SqlSession session = factory.openSession()) {
+            session.insert(row);
+        }
+
+        TestEntities.VersionedRow loaded;
+        try (SqlSession session = factory.openSession()) {
+            loaded = session.selectById(TestEntities.VersionedRow.class, "v3");
+        }
+        loaded.setName("selective");
+        try (SqlSession session = factory.openSession()) {
+            assertEquals(1, session.updateSelective(loaded));
+            assertEquals(2L, loaded.getVersion());
+        }
+    }
+
+    @Test
+    public void testUpdateById_RollbackKeepsTheInMemoryVersionAndTheRow() {
+        TestEntities.VersionedRow row = versionedRow("v4", "first");
+        try (SqlSession session = factory.openSession()) {
+            session.insert(row);
+        }
+
+        TestEntities.VersionedRow loaded;
+        try (SqlSession session = factory.openSession()) {
+            loaded = session.selectById(TestEntities.VersionedRow.class, "v4");
+        }
+        loaded.setName("second");
+
+        assertThrows(IllegalStateException.class, () -> transactions.run(session -> {
+            assertEquals(1, session.updateById(loaded));
+            throw new IllegalStateException("boom");
+        }));
+        // The deferred bump is discarded, so the instance still carries the committed version
+        assertEquals(1L, loaded.getVersion());
+
+        try (SqlSession session = factory.openSession()) {
+            TestEntities.VersionedRow reloaded = session.selectById(TestEntities.VersionedRow.class, "v4");
+            assertEquals("first", reloaded.getName());
+            assertEquals(1L, reloaded.getVersion());
+        }
+    }
+
+    @Test
+    public void testUpdateById_CommitInsideTransactionAdvancesTheInMemoryVersion() {
+        TestEntities.VersionedRow row = versionedRow("v5", "first");
+        try (SqlSession session = factory.openSession()) {
+            session.insert(row);
+        }
+
+        TestEntities.VersionedRow loaded;
+        try (SqlSession session = factory.openSession()) {
+            loaded = session.selectById(TestEntities.VersionedRow.class, "v5");
+        }
+        loaded.setName("second");
+
+        transactions.run(session -> assertEquals(1, session.updateById(loaded)));
+
+        assertEquals(2L, loaded.getVersion());
+        try (SqlSession session = factory.openSession()) {
+            TestEntities.VersionedRow reloaded = session.selectById(TestEntities.VersionedRow.class, "v5");
+            assertEquals("second", reloaded.getName());
+            assertEquals(2L, reloaded.getVersion());
+        }
+    }
+
+    @Test
+    public void testUpdateById_ReusingTheInstanceInsideATransactionKeepsAdvancing() {
+        TestEntities.VersionedRow row = versionedRow("v6", "first");
+        try (SqlSession session = factory.openSession()) {
+            session.insert(row);
+        }
+
+        TestEntities.VersionedRow loaded;
+        try (SqlSession session = factory.openSession()) {
+            loaded = session.selectById(TestEntities.VersionedRow.class, "v6");
+        }
+
+        transactions.run(session -> {
+            loaded.setName("second");
+            assertEquals(1, session.updateById(loaded));
+            loaded.setName("third");
+            assertEquals(1, session.updateById(loaded));
+        });
+
+        assertEquals(3L, loaded.getVersion());
+        try (SqlSession session = factory.openSession()) {
+            TestEntities.VersionedRow reloaded = session.selectById(TestEntities.VersionedRow.class, "v6");
+            assertEquals("third", reloaded.getName());
+            assertEquals(3L, reloaded.getVersion());
+        }
+    }
+
+    private TestEntities.VersionedRow versionedRow(String id, String name) {
+        TestEntities.VersionedRow row = new TestEntities.VersionedRow();
+        row.setId(id);
+        row.setName(name);
+        row.setVersion(1L);
+        return row;
     }
 
     private TestEntities.Backpack insertBackpack(int level) {

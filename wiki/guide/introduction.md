@@ -8,7 +8,7 @@
 - 基于 ConfigMe 的类型安全配置
 - 多语言消息与回退链
 - 双通道日志（控制台 + 文件）
-- HikariCP 连接池与轻量 SQL 构建器
+- HikariCP 连接池、轻量 SQL 构建器与 ORM（实体映射 / 条件查询 / 事务 / 乐观锁）
 - ItemStack 序列化
 
 ## 技术栈
@@ -35,7 +35,7 @@
 | 类型安全配置 | `PluginSettingsHolder`、`PluginSettingsManager` | [配置管理](/guide/configuration) |
 | 多语言消息 | `I18nMessageHolder`、`LocaleMessage` | [国际化](/guide/i18n) |
 | 日志 | `ConsoleLoggerFactory`、`Logger` | [日志系统](/guide/logging) |
-| 数据库 | `DatabaseManager`、`Create`/`Select`/`Insert`/`Update`/`Delete` | [数据库](/modules/database) |
+| 数据库与 ORM | `DatabaseManager`、SQL 构建器、`SqlSessionFactory` / `SqlSession` / `TransactionTemplate` | [数据库](/modules/database) |
 | 物品序列化 | `ItemStackSerializer` | [物品序列化](/modules/inventory) |
 | 工具类 | `StrUtil`、`FileUtil`、`DateUtil`、`Trie`、`TypeConverter` | [工具与类型转换](/modules/common) |
 

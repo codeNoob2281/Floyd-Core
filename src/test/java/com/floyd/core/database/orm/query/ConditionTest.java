@@ -38,6 +38,23 @@ public class ConditionTest {
     }
 
     @Test
+    public void testEq_ResolvesEntityEvenWhenContextClassLoaderCannotSeeIt() throws Exception {
+        // 模拟 Bukkit 主线程：上下文类加载器看不到插件类，方法引用仍应能解析
+        Thread thread = Thread.currentThread();
+        ClassLoader original = thread.getContextClassLoader();
+        thread.setContextClassLoader(new java.net.URLClassLoader(new java.net.URL[0], null));
+        try {
+            SqlAndParams sql = Condition.where(TestEntities.Backpack.class)
+                    .eq(TestEntities.Backpack::getLevel, 7).toSql(meta, mySql);
+
+            assertEquals("`level` = ?", sql.sql());
+            assertArrayEquals(new Object[]{7}, sql.params());
+        } finally {
+            thread.setContextClassLoader(original);
+        }
+    }
+
+    @Test
     public void testComparisonOperators_RenderTheirOperator() {
         assertEquals("`level` <> ?", Condition.where(TestEntities.Backpack.class).ne(TestEntities.Backpack::getLevel, 1).toSql(meta, mySql).sql());
         assertEquals("`level` > ?", Condition.where(TestEntities.Backpack.class).gt(TestEntities.Backpack::getLevel, 1).toSql(meta, mySql).sql());

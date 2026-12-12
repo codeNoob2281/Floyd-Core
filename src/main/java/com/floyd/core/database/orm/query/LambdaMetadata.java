@@ -33,7 +33,7 @@ final class LambdaMetadata {
             throw new OrmException("Cannot resolve a property from method reference '" + methodName
                     + "', use a getter such as Entity::getLevel");
         }
-        return new LambdaReference(declaringType(lambda), property, methodName);
+        return new LambdaReference(declaringType(function, lambda), property, methodName);
     }
 
     private static SerializedLambda serializedLambda(SFunction<?, ?> function) {
@@ -47,14 +47,38 @@ final class LambdaMetadata {
         }
     }
 
-    private static Class<?> declaringType(SerializedLambda lambda) {
+    /**
+     * Loads the entity class named by a method reference.
+     * <p>
+     * The thread context class loader is not used first on purpose: on a Bukkit main thread it is
+     * the server class loader, which cannot see plugin classes, so a {@code Entity::getField}
+     * reference declared inside a plugin would fail with {@code ClassNotFoundException}. The
+     * lambda's own class loader is the plugin loader and resolves the entity reliably; the
+     * context loader and this library's loader stay as fallbacks.
+     *
+     * @param function the method reference, whose synthetic class belongs to the caller's loader
+     * @param lambda   the serialized lambda carrying the declaring class name
+     * @return the declaring entity class
+     */
+    private static Class<?> declaringType(SFunction<?, ?> function, SerializedLambda lambda) {
         String className = lambda.getImplClass().replace('/', '.');
-        try {
-            ClassLoader classLoader = Thread.currentThread().getContextClassLoader();
+        ClassLoader[] candidates = {
+                function.getClass().getClassLoader(),
+                Thread.currentThread().getContextClassLoader(),
+                LambdaMetadata.class.getClassLoader()
+        };
+        for (ClassLoader classLoader : candidates) {
             if (classLoader == null) {
-                classLoader = LambdaMetadata.class.getClassLoader();
+                continue;
             }
-            return Class.forName(className, false, classLoader);
+            try {
+                return Class.forName(className, false, classLoader);
+            } catch (ClassNotFoundException ignored) {
+                // Try the next candidate loader
+            }
+        }
+        try {
+            return Class.forName(className);
         } catch (ClassNotFoundException e) {
             throw new OrmException("Cannot resolve the entity class '" + className
                     + "' of the method reference", e);

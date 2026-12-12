@@ -1,5 +1,7 @@
 package com.floyd.core;
 
+import com.floyd.core.database.EnableDatabase;
+import com.floyd.core.database.FloydDatabaseConfiguration;
 import com.floyd.core.logging.ConsoleLogger;
 import com.floyd.core.logging.ConsoleLoggerFactory;
 import com.floyd.core.logging.Logger;
@@ -115,6 +117,9 @@ public abstract class FloydPlugin extends JavaPlugin {
         try {
             List<Class<?>> configs = new ArrayList<>();
             configs.add(SpringConfig.class);
+            if (getClass().isAnnotationPresent(EnableDatabase.class)) {
+                configs.add(FloydDatabaseConfiguration.class);
+            }
             configs.addAll(getCustomConfigClasses());
             Class<?>[] configClasses = new Class<?>[configs.size()];
             configClasses = configs.toArray(configClasses);

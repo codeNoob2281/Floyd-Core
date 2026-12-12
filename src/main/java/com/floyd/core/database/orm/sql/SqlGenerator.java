@@ -152,6 +152,11 @@ public final class SqlGenerator {
                     + " uses an auto generated primary key, upsert needs an assigned key"
                     + " (IdStrategy.INPUT, UUID or SNOWFLAKE)");
         }
+        if (meta.isVersioned()) {
+            throw new OrmException("Entity " + meta.type().getName()
+                    + " uses @Version, upsert overwrites the conflicting row by primary key and"
+                    + " would bypass the optimistic lock; use updateById instead");
+        }
         InsertPlan insert = insert(meta, dialect);
         if (insert.columns().isEmpty()) {
             throw new OrmException("Entity " + meta.type().getName() + " has no column to upsert");
@@ -190,13 +195,23 @@ public final class SqlGenerator {
         if (columns == null || columns.isEmpty()) {
             throw new IllegalArgumentException("An update needs at least one column");
         }
-        String assignments = columns.stream()
+        StringBuilder assignments = new StringBuilder(columns.stream()
                 .map(column -> dialect.quote(column.columnName()) + " = ?")
-                .collect(Collectors.joining(", "));
-        String sql = "UPDATE " + dialect.quoteQualified(meta.tableName())
-                + " SET " + assignments
-                + " WHERE " + dialect.quote(meta.idColumn().columnName()) + " = ?";
-        return new UpdatePlan(sql, columns);
+                .collect(Collectors.joining(", ")));
+        StringBuilder sql = new StringBuilder("UPDATE ").append(dialect.quoteQualified(meta.tableName()))
+                .append(" SET ");
+        ColumnMeta versionColumn = meta.versionColumn();
+        if (versionColumn != null) {
+            // Optimistic lock: bump the version as an expression, it is never a bound parameter
+            assignments.append(", ").append(dialect.quote(versionColumn.columnName()))
+                    .append(" = ").append(dialect.quote(versionColumn.columnName())).append(" + 1");
+        }
+        sql.append(assignments)
+                .append(" WHERE ").append(dialect.quote(meta.idColumn().columnName())).append(" = ?");
+        if (versionColumn != null) {
+            sql.append(" AND ").append(dialect.quote(versionColumn.columnName())).append(" = ?");
+        }
+        return new UpdatePlan(sql.toString(), columns, versionColumn);
     }
 
     /**

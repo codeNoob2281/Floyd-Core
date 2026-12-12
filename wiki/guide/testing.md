@@ -44,6 +44,10 @@ mvn test -Dtest=TrieCommandCompleterTest#testComplete_WithPermission
 | `BaseTest` | `@BeforeAll` 中初始化 `ConsoleLogger` | 需要日志的纯单元测试 |
 | `AbstractSpringTest`（继承 `BaseTest`） | 额外创建 `AnnotationConfigApplicationContext`，并 `mockStatic` 掉 `FloydPlugin.getPluginDataPath()` | 需要 Spring 容器的测试 |
 
+::: tip ORM 集成测试
+`OrmSqliteIntegrationTest` 用临时文件 SQLite（`@TempDir` 隔离）跑真实 SQL，继承 `BaseTest` 即可（错误路径会走日志），不需要 Spring 容器。
+:::
+
 选择原则：
 
 ```
