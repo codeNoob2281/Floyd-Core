@@ -129,7 +129,7 @@ try (Connection connection = provider.getConnection()) {
 System.out.println(backpack.getSql());
 ```
 
-`Create.create(DatabaseType)`, `Column.of(Field, DatabaseType)` and `Field#getSqlTypeStr(DatabaseType)` never read the singleton, so they work without `DatabaseManager`.
+`Create.create(DatabaseType)`, `Column.of(Field, DatabaseType)` and `Field#getSqlTypeStr(DatabaseType)` for the built-in fields never read the singleton, so they work without `DatabaseManager`. The default implementation of `Field#getSqlTypeStr(DatabaseType)` falls back to `getSqlTypeStr()`, which a custom `Field` subclass usually implements by reading `DatabaseManager.instance`, so **a custom field must override that overload** or the explicit-dialect path still throws a `NullPointerException`.
 
 ## Querying
 

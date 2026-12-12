@@ -129,7 +129,7 @@ try (Connection connection = provider.getConnection()) {
 System.out.println(backpack.getSql());
 ```
 
-`Create.create(DatabaseType)`、`Column.of(Field, DatabaseType)` 与 `Field#getSqlTypeStr(DatabaseType)` 都不读单例，因此可脱离 `DatabaseManager` 使用。
+`Create.create(DatabaseType)`、`Column.of(Field, DatabaseType)` 与内置字段的 `Field#getSqlTypeStr(DatabaseType)` 都不读单例，因此可脱离 `DatabaseManager` 使用。`Field#getSqlTypeStr(DatabaseType)` 的默认实现回落到 `getSqlTypeStr()`，而自定义 `Field` 子类通常在这个方法里读 `DatabaseManager.instance`，所以**自定义字段必须覆写该重载**，否则显式方言路径仍会 NPE。
 
 ## 查询
 

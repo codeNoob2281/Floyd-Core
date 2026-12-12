@@ -159,6 +159,10 @@
             bring slf4j-api and initialize it. Tests have no binding, which makes slf4j 1.7 print
             "Failed to load class org.slf4j.impl.StaticLoggerBinder". NOP silences it for tests only;
             nothing is bundled into the published jar, the host plugin owns the binding.
+            slf4j-nop must share the major version of the slf4j-api the tree resolves: 1.7 uses the
+            StaticLoggerBinder lookup, 2.x uses ServiceLoader and would warn when the provider is
+            missing. HikariCP 5.1.0 resolves slf4j-api 1.7.36, so `mvn dependency:tree
+            -Dincludes=org.slf4j` must be re-checked whenever the version below is bumped.
         -->
         <dependency>
             <groupId>org.slf4j</groupId>
