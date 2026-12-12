@@ -1,13 +1,14 @@
 name: Wiki Pages
 
-# Rebuild and publish the VitePress wiki whenever the mainline branch is updated
-# or a release is published (the site documents the latest stable tag).
-# The site is built from `wiki/` and deployed as a GitHub Pages artifact.
+# Rebuild and publish the VitePress wiki whenever the mainline branch is updated.
+# The site documents the latest stable tag, so after publishing a release run this
+# workflow manually (Actions -> Wiki Pages -> Run workflow) to pick up the new tag.
+# The `github-pages` environment only allows deployments from a branch, not from a
+# tag; a `release` event runs on the tag ref and would be rejected by the
+# environment protection rules, so it is deliberately not a trigger.
 on:
   push:
     branches: [main]
-  release:
-    types: [published]
   workflow_dispatch:
 
 # Allow the workflow to publish to Pages via OIDC, nothing else.
