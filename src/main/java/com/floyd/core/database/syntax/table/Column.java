@@ -1,12 +1,14 @@
 package com.floyd.core.database.syntax.table;
 
 import com.floyd.core.database.DatabaseManager;
+import com.floyd.core.database.DatabaseType;
 import com.floyd.core.database.fields.Field;
 import com.floyd.core.database.syntax.Syntax;
 
 public abstract class Column implements Syntax {
 
     protected Field<?> column;
+    protected DatabaseType databaseType;
     protected boolean primary = false;
     protected boolean serial = false;
     protected boolean notNull = false;
@@ -17,18 +19,31 @@ public abstract class Column implements Syntax {
     protected String defaultValue = null;
 
     public static Column of(Field<?> column) {
-        return switch (DatabaseManager.instance.getType()) {
-            case PGSQL -> new pgsql_impl(column);
-            case SQLITE -> new sqlite_impl(column);
-            case MYSQL -> new mysql_impl(column);
-            default -> throw new UnsupportedOperationException(
-                    "Database type: " + DatabaseManager.instance.getType() + " not supported with COLUMN"
-            );
+        return of(column, DatabaseManager.instance.getType());
+    }
+
+    /**
+     * Builds a column definition for an explicit database type, without touching the
+     * {@code DatabaseManager} singleton.
+     * <p>
+     * The switch is exhaustive on purpose: a new {@code DatabaseType} constant breaks the build
+     * here instead of silently falling through to a runtime exception.
+     *
+     * @param column the column field
+     * @param type   target database type
+     * @return a column definition rendered for the given dialect
+     */
+    public static Column of(Field<?> column, DatabaseType type) {
+        return switch (type) {
+            case PGSQL -> new pgsql_impl(column, type);
+            case SQLITE -> new sqlite_impl(column, type);
+            case MYSQL -> new mysql_impl(column, type);
         };
     }
 
-    private Column(Field<?> field) {
+    private Column(Field<?> field, DatabaseType databaseType) {
         this.column = field;
+        this.databaseType = databaseType;
     }
 
     public Field<?> getColumn() {
@@ -74,14 +89,14 @@ public abstract class Column implements Syntax {
     // Implementation of jdbc methods
 
     private static class sqlite_impl extends Column {
-        public sqlite_impl(Field<?> field) {
-            super(field);
+        public sqlite_impl(Field<?> field, DatabaseType databaseType) {
+            super(field, databaseType);
         }
 
         @Override
         public String getSql() {
             StringBuilder sql = new StringBuilder();
-            sql.append(column.getName()).append(" ").append(column.getSqlTypeStr());
+            sql.append(column.getName()).append(" ").append(column.getSqlTypeStr(databaseType));
             if (primary) {
                 sql.append(" PRIMARY KEY");
             }
@@ -113,14 +128,14 @@ public abstract class Column implements Syntax {
     }
 
     private static class mysql_impl extends Column {
-        public mysql_impl(Field<?> field) {
-            super(field);
+        public mysql_impl(Field<?> field, DatabaseType databaseType) {
+            super(field, databaseType);
         }
 
         @Override
         public String getSql() {
             StringBuilder sql = new StringBuilder();
-            sql.append(column.getName()).append(" ").append(column.getSqlTypeStr());
+            sql.append(column.getName()).append(" ").append(column.getSqlTypeStr(databaseType));
             if (primary) {
                 sql.append(" PRIMARY KEY");
             }
@@ -152,8 +167,8 @@ public abstract class Column implements Syntax {
     }
 
     private static class pgsql_impl extends Column {
-        public pgsql_impl(Field<?> column) {
-            super(column);
+        public pgsql_impl(Field<?> column, DatabaseType databaseType) {
+            super(column, databaseType);
         }
 
         @Override
@@ -161,9 +176,9 @@ public abstract class Column implements Syntax {
             StringBuilder sql = new StringBuilder();
             sql.append(column.getName()).append(" ");
             if (serial) {
-                sql.append(" SERIAL");
+                sql.append("SERIAL");
             } else {
-                sql.append(column.getSqlTypeStr());
+                sql.append(column.getSqlTypeStr(databaseType));
                 if (notNull) {
                     sql.append(" NOT NULL");
                 }

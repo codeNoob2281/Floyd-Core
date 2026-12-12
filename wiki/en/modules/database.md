@@ -116,6 +116,21 @@ Create.create()
 
 `CREATE TABLE` always includes `IF NOT EXISTS`, so it is safe to repeat.
 
+`Create.create()` / `Column.of(field)` resolve the dialect from `DatabaseManager.instance`. Outside a Bukkit runtime (CLI tools, tests, demos) use the explicit-dialect overloads and own the connection yourself:
+
+```java
+Create backpack = Create.create(DatabaseType.SQLITE).table("player_backpack");
+backpack.column(new FieldInteger("id")).primary().serial();   // column(Field) renders for this statement's dialect
+backpack.column(new FieldString("player_uuid")).notNull();
+
+try (Connection connection = provider.getConnection()) {
+    backpack.execute(connection);   // runs the DDL, the caller keeps ownership of the connection
+}
+System.out.println(backpack.getSql());
+```
+
+`Create.create(DatabaseType)`, `Column.of(Field, DatabaseType)` and `Field#getSqlTypeStr(DatabaseType)` for the built-in fields never read the singleton, so they work without `DatabaseManager`. The default implementation of `Field#getSqlTypeStr(DatabaseType)` falls back to `getSqlTypeStr()`, which a custom `Field` subclass usually implements by reading `DatabaseManager.instance`, so **a custom field must override that overload** or the explicit-dialect path still throws a `NullPointerException`.
+
 ## Querying
 
 ```java

@@ -3,6 +3,7 @@ package com.floyd.core.database.fields;
 
 
 import com.floyd.core.database.DatabaseManager;
+import com.floyd.core.database.DatabaseType;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
@@ -73,6 +74,22 @@ public abstract class Field<T> {
     }
 
     public abstract String getSqlTypeStr();
+
+    /**
+     * Returns the DDL type of this field under the given database type.
+     * <p>
+     * Built-in fields resolve the type without touching the {@code DatabaseManager} singleton,
+     * which lets DDL generation run outside a Bukkit runtime (CLI tools, tests, demos).
+     * The default keeps custom subclasses working by falling back to {@link #getSqlTypeStr()};
+     * that fallback usually reads the singleton, so a custom field must override this method to
+     * be usable outside a Bukkit runtime.
+     *
+     * @param type target database type
+     * @return the DDL type for the given dialect
+     */
+    public String getSqlTypeStr(DatabaseType type) {
+        return getSqlTypeStr();
+    }
 
     public abstract String getUnifyTypeStr();
 

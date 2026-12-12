@@ -1,8 +1,6 @@
 package com.floyd.core.common.util;
 
 import org.jetbrains.annotations.Nullable;
-import org.slf4j.helpers.FormattingTuple;
-import org.slf4j.helpers.MessageFormatter;
 
 import java.io.PrintWriter;
 import java.io.StringWriter;
@@ -63,14 +61,14 @@ public class StrUtil {
      * For example,
      * <pre>
      * // will return the string "Hi Alice. My name is Bob.".
-     * MessageFormatter.format(&quot;Hi {}. My name is {}.&quot;, &quot;Alice&quot;, &quot;Bob&quot;);
+     * StrUtil.format(&quot;Hi {}. My name is {}.&quot;, &quot;Alice&quot;, &quot;Bob&quot;);
      * </pre>
      * </p>
      * <p>
      * Use \{} to escape braces: {}. For example,
      * <pre>
      * // will return the string "Hi {}. My name is Alice.".
-     * MessageFormatter.format(&quot;Hi \\{}. My name is {}.&quot;, &quot;Alice&quot;);
+     * StrUtil.format(&quot;Hi \\{}. My name is {}.&quot;, &quot;Alice&quot;);
      * </pre>
      *
      *
@@ -81,9 +79,9 @@ public class StrUtil {
      * @return The Formatted message
      */
     public static String format(String format, Object... args) {
-        FormattingTuple formattingTuple = MessageFormatter.arrayFormat(format, args);
-        Throwable throwable = formattingTuple.getThrowable();
-        String message = formattingTuple.getMessage();
+        LogMessageFormatter.FormattedMessage formatted = LogMessageFormatter.format(format, args);
+        Throwable throwable = formatted.throwable();
+        String message = formatted.message();
         if (throwable != null) {
             return message + System.lineSeparator() + getStackTraceString(throwable);
         } else {

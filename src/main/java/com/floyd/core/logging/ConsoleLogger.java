@@ -4,10 +4,8 @@ import com.floyd.core.settings.PluginSettingsManager;
 import com.floyd.core.settings.properties.LoggingSettings;
 import com.floyd.core.common.util.FileUtil;
 import com.floyd.core.common.util.StrUtil;
+import com.floyd.core.common.util.LogMessageFormatter;
 import lombok.Getter;
-import lombok.extern.slf4j.Slf4j;
-import org.slf4j.helpers.FormattingTuple;
-import org.slf4j.helpers.MessageFormatter;
 
 import java.io.BufferedWriter;
 import java.io.File;
@@ -22,7 +20,6 @@ import java.util.logging.Level;
 /**
  * @author floyd
  */
-@Slf4j
 public class ConsoleLogger implements Logger {
 
     private static volatile java.util.logging.Logger logger;
@@ -170,9 +167,9 @@ public class ConsoleLogger implements Logger {
     }
 
     private static void handleArgArrayCall(Level level, String msgFormat, Object... args) {
-        FormattingTuple formattingTuple = MessageFormatter.arrayFormat(msgFormat, args);
-        Throwable throwable = formattingTuple.getThrowable();
-        String message = formattingTuple.getMessage();
+        LogMessageFormatter.FormattedMessage formatted = LogMessageFormatter.format(msgFormat, args);
+        Throwable throwable = formatted.throwable();
+        String message = formatted.message();
         if (throwable != null) {
             logger.log(level, message, throwable);
             writeLog(message + System.lineSeparator() + StrUtil.getStackTraceString(throwable));

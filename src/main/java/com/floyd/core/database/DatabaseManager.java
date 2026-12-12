@@ -11,7 +11,7 @@ import javax.sql.DataSource;
 import java.sql.Connection;
 import java.sql.SQLException;
 
-public class DatabaseManager {
+public class DatabaseManager implements ConnectionProvider {
 
     public static final Logger logger = ConsoleLoggerFactory.get(DatabaseManager.class);
 
@@ -81,6 +81,7 @@ public class DatabaseManager {
         this.ds = new HikariDataSource(config);
     }
 
+    @Override
     public Connection getConnection() throws SQLException {
         if (ds == null) {
             reconnect();
@@ -107,6 +108,7 @@ public class DatabaseManager {
      *
      * @return the type of the database
      */
+    @Override
     public DatabaseType getType() {
         return type;
     }
