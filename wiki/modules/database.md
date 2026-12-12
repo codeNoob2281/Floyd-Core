@@ -47,18 +47,19 @@ public class DatabaseConfig {
 ### 连接池大小与 JDBC 参数
 
 ```java
-// poolSize 必须 >= 1；jdbcProperties 会编码后追加到 MySQL / PostgreSQL 的 URL
+// poolSize 必须 >= 1；jdbcProperties 作为连接属性直接交给 MySQL / PostgreSQL 驱动
 new DatabaseManager(plugin, "MYSQL", host, port, name, user, pass,
-        16, Map.of("useSSL", "false", "allowPublicKeyRetrieval", "true"));
+        16, Map.of("sslMode", "DISABLED", "allowPublicKeyRetrieval", "true"));
 ```
 
-- MySQL 8 的 `caching_sha2_password` 账号在**非 SSL** 连接下必须带 `allowPublicKeyRetrieval=true`，否则握手失败；这是把参数开放出来的主要原因。
-- SQLite 的 URL 是本地文件，`jdbcProperties` 会被忽略。
-- `DatabaseManager#buildJdbcUrl(type, host, port, name, dataFolder, properties)` 是纯静态函数，可脱离 Bukkit 断言 URL 拼装规则。
+- 参数通过 HikariCP 的驱动连接属性传入，而不是拼进 JDBC URL，因此不需要 URL 百分号编码，含 `&`、`=`、`,`、空格的值（如 `sessionVariables=sql_mode=...`）也能原样送达。
+- MySQL 8 的 `caching_sha2_password` 账号在**非 SSL** 连接下可能需要 `allowPublicKeyRetrieval=true`，否则握手失败；它在加密连接上会带来 MITM 风险，因此默认不开启，按需追加。`useSSL` 已 deprecated，建议改用 `sslMode=DISABLED` / `PREFERRED`。
+- SQLite 的 URL 是本地文件，调用方传入的 `jdbcProperties` 会被忽略（PRAGMA 由框架内置，见下）。
+- `DatabaseManager#buildJdbcUrl(type, host, port, name, dataFolder)` 是纯静态函数，可脱离 Bukkit 断言 URL 拼装规则；连接属性不进入 URL。
 
 ### SQLite 专用 PRAGMA
 
-`reconnect()` 后在 SQLite 上自动执行 `PRAGMA journal_mode=WAL`、`PRAGMA busy_timeout=5000`、`PRAGMA synchronous=NORMAL`：WAL 让读写不互相阻塞，`busy_timeout` 避免另一连接持锁时立即抛 `SQLITE_BUSY`，`synchronous=NORMAL` 在 WAL 下仍保证提交持久且不每次 fsync。
+SQLite 连接一律带上 `journal_mode=WAL`、`busy_timeout=5000`、`synchronous=NORMAL`：WAL 让读写不互相阻塞，`busy_timeout` 避免另一连接持锁时立即抛 `SQLITE_BUSY`，`synchronous=NORMAL` 在 WAL 下仍保证提交持久且不每次 fsync。它们作为驱动连接属性设置，**每条新建连接都会生效**（`journal_mode` 写入文件本身，`busy_timeout` / `synchronous` 是 per-connection），因此即便直接使用 `DatabaseManager` 且 `poolSize > 1`，也不会出现只有池里第一条连接有此设置的问题。
 
 ::: warning 单实例
 `DatabaseManager` 把实例存在**静态字段** `instance` 里，所有 SQL 构建器都通过它判断方言。一个插件同时只能持有一套连接配置；需要多数据源时请自行管理 `DataSource` 并直接使用 JDBC。
@@ -281,12 +282,16 @@ public class PlayerBackpack {
 
 | 行为 | 说明 |
 | --- | --- |
-| `updateById` / `updateSelective` | 生成 `SET ..., version = version + 1 WHERE pk = ? AND version = ?`，期望版本取自实体当前值 |
-| 返回 1 | 写入成功，**实体内存版本自动 +1**，可直接再保存 |
+| `updateById` / `updateSelective` | 生成 `SET ..., version = version + 1 WHERE pk = ? AND version = ?`，期望版本取自实体当前值（事务内已 bump 过则取待提交值） |
+| 返回 1 | 写入成功，**实体内存版本 +1**：自动提交时立即生效；事务内延迟到提交成功后才写回实体，回滚则丢弃，避免内存版本与库脱节。可直接再保存 |
 | 返回 0 | 版本已被别人改过，或行已不存在；不抛异常，由调用方决定是重读还是放弃 |
 | `upsert` | 对带 `@Version` 的实体抛 `OrmException`：按主键覆盖会绕过乐观锁，请用 `updateById` |
-| `insert` / `batchInsert` / `delete` | 不参与乐观锁；插入时版本值由调用方给定（通常 1） |
-| 类型 | `@Version` 字段只能是 `long` / `Long` / `int` / `Integer`，且不能与 `@Id` 同字段 |
+| `insert` / `batchInsert` / `delete` | 不参与乐观锁；插入时版本值由调用方给定（通常 1）。`insert` / `insertIgnore` / `batchInsert` 前若包装类型版本为 `null` 会 fail-fast 抛 `OrmException`（否则会写入 `NULL`，之后 `AND version = NULL` 永不匹配） |
+| 类型 | `@Version` 字段只能是 `long` / `Long` / `int` / `Integer`，且不能与 `@Id` 同字段；递增溢出（`int` 到上限、`long` 到 `Long.MAX_VALUE`）会抛 `OrmException` |
+
+::: warning 事务与嵌套 savepoint
+版本 bump 以事务为单位延迟：提交成功后写回实体，回滚则丢弃。若外层事务内用 `TransactionTemplate` 的嵌套块（savepoint）更新同一实例后又回滚该块，框架收不到 savepoint 回滚通知，内存版本可能偏大；出现该场景请重新 `selectById` 加载实体。
+:::
 
 典型用法（同一玩家被两个服同时写，只有先提交者胜出）：
 
@@ -319,7 +324,7 @@ public class MyPlugin extends FloydPlugin { ... }
 | --- | --- | --- |
 | `database.type` | `SQLITE` | `SQLITE` / `MYSQL` / `PGSQL`，大小写不敏感 |
 | `database.host` / `port` / `name` / `user` / `password` | `127.0.0.1` / `3306` / `floyd` / `root` / 空 | MySQL / PostgreSQL 生效；SQLite 只用 `name` 作为数据目录内文件名 |
-| `database.jdbc-properties` | `useSSL=false&allowPublicKeyRetrieval=true` | 追加到 MySQL / PostgreSQL 的 URL，SQLite 忽略 |
+| `database.jdbc-properties` | 空 | 作为驱动连接属性传给 MySQL / PostgreSQL（`key=value` 用 `&` 分隔，值无需 URL 编码），SQLite 忽略。MySQL 8 非 SSL 连接按需追加 `allowPublicKeyRetrieval=true`；`useSSL` 已 deprecated，建议改用 `sslMode` |
 | `database.pool-size` | `10` | 连接池大小；SQLite 强制为 1 |
 
 自动装配的 Bean：

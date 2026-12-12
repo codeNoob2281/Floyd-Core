@@ -57,11 +57,17 @@ public class DatabaseSettings implements PluginSettingsHolder {
     public static @NotNull StringProperty PASSWORD = newProperty("database.password", "");
 
     /**
-     * 追加到 MySQL / PostgreSQL JDBC URL 的查询参数
+     * Extra JDBC connection properties for the MySQL / PostgreSQL driver (key=value pairs joined by &amp;)
      */
-    @Comment("Extra JDBC URL query parameters appended to the MySQL / PostgreSQL URL")
+    @Comment({
+            "Extra JDBC connection properties for MySQL / PostgreSQL (key=value pairs joined by &).",
+            "Left empty by default so the driver stays secure and self contained. Add",
+            "allowPublicKeyRetrieval=true when a MySQL 8 account using caching_sha2_password over a",
+            "non SSL connection reports 'Public Key Retrieval is not allowed'. Prefer sslMode (for",
+            "example sslMode=DISABLED or sslMode=PREFERRED) over the deprecated useSSL."
+    })
     public static @NotNull StringProperty JDBC_PROPERTIES =
-            newProperty("database.jdbc-properties", "useSSL=false&allowPublicKeyRetrieval=true");
+            newProperty("database.jdbc-properties", "");
 
     /**
      * 连接池大小；SQLite 会被强制为 1

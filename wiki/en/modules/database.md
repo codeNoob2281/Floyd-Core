@@ -44,6 +44,8 @@ Fixed pool settings:
 
 `type` is case-insensitive (uppercased internally); an unknown value throws `IllegalArgumentException: Unsupported database type`.
 
+A `DatabaseManager` constructor also accepts `(int poolSize, Map<String, String> jdbcProperties)`. The properties are handed to the MySQL / PostgreSQL driver as connection properties, not appended to the URL, so values containing `&`, `=`, `,` or spaces need no percent encoding. For SQLite the caller properties are ignored, but the pool always receives `journal_mode=WAL`, `busy_timeout=5000` and `synchronous=NORMAL` as driver properties, so **every** new connection gets them, not only the first one. `DatabaseManager#buildJdbcUrl(type, host, port, name, dataFolder)` is a pure static helper for the URL alone.
+
 ::: warning Single instance
 `DatabaseManager` stores its instance in the static field `instance`, and every builder reads the dialect from it. A plugin holds one connection configuration at a time; for multiple data sources manage a `DataSource` yourself and use plain JDBC.
 :::
@@ -265,12 +267,16 @@ Contract:
 
 | Behavior | Detail |
 | --- | --- |
-| `updateById` / `updateSelective` | Renders `SET ..., version = version + 1 WHERE pk = ? AND version = ?`, using the entity's current version as the expected value |
-| Returns 1 | The write succeeded and the **in-memory version is incremented**, so the same instance can be saved again |
+| `updateById` / `updateSelective` | Renders `SET ..., version = version + 1 WHERE pk = ? AND version = ?`, using the entity's current version (or the pending one inside a transaction) as the expected value |
+| Returns 1 | The write succeeded and the **in-memory version is incremented**: immediately in auto commit, or once the surrounding transaction commits (discarded on rollback, so the entity never runs ahead of the row). The same instance can be saved again |
 | Returns 0 | The version was already changed by someone else, or the row is gone; no exception, the caller decides to reload or give up |
 | `upsert` | Throws `OrmException` for a `@Version` entity: overwriting by primary key would bypass the lock, use `updateById` |
-| `insert` / `batchInsert` / `delete` | Not covered by the lock; the caller supplies the version on insert (usually 1) |
-| Type | A `@Version` field must be `long` / `Long` / `int` / `Integer` and must not be the `@Id` field |
+| `insert` / `batchInsert` / `delete` | Not covered by the lock; the caller supplies the version on insert (usually 1). `insert` / `insertIgnore` / `batchInsert` fail fast with `OrmException` when a wrapper version is `null` (a stored `NULL` would render `AND version = NULL`, which never matches) |
+| Type | A `@Version` field must be `long` / `Long` / `int` / `Integer` and must not be the `@Id` field; an increment overflow (`int` past its max, `long` past `Long.MAX_VALUE`) throws `OrmException` |
+
+::: warning Transactions and nested savepoints
+The bump is deferred to the transaction outcome: written back on commit, discarded on rollback. If a nested `TransactionTemplate` block (savepoint) updates the same instance and then rolls that block back, the framework receives no savepoint-rollback notice and the in-memory version can end up ahead; reload the entity with `selectById` in that case.
+:::
 
 ## Database auto-configuration (`@EnableDatabase`)
 
@@ -289,7 +295,7 @@ public class MyPlugin extends FloydPlugin { ... }
 | --- | --- | --- |
 | `database.type` | `SQLITE` | `SQLITE` / `MYSQL` / `PGSQL`, case insensitive |
 | `database.host` / `port` / `name` / `user` / `password` | `127.0.0.1` / `3306` / `floyd` / `root` / empty | MySQL / PostgreSQL only; SQLite uses `name` as the file name |
-| `database.jdbc-properties` | `useSSL=false&allowPublicKeyRetrieval=true` | Appended to the MySQL / PostgreSQL URL, ignored for SQLite |
+| `database.jdbc-properties` | empty | Passed to the MySQL / PostgreSQL driver as connection properties (`key=value` joined by `&`, values need no URL encoding), ignored for SQLite. Add `allowPublicKeyRetrieval=true` on demand for MySQL 8 non SSL accounts; `useSSL` is deprecated, prefer `sslMode` |
 | `database.pool-size` | `10` | Pool size; SQLite is forced to 1 |
 
 Wired beans:

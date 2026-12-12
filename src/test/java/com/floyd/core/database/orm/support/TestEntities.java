@@ -259,4 +259,42 @@ public final class TestEntities {
             this.version = version;
         }
     }
+
+    /**
+     * Caller assigned primary key plus a nullable wrapper version, used to test the null and int
+     * overflow handling of the optimistic lock.
+     */
+    @Table("wrapper_version_row")
+    public static class WrapperVersionRow {
+
+        @Id(strategy = IdStrategy.INPUT)
+        private String id;
+        private String name;
+        @Version
+        private Integer version;
+
+        public String getId() {
+            return id;
+        }
+
+        public void setId(String id) {
+            this.id = id;
+        }
+
+        public String getName() {
+            return name;
+        }
+
+        public void setName(String name) {
+            this.name = name;
+        }
+
+        public Integer getVersion() {
+            return version;
+        }
+
+        public void setVersion(Integer version) {
+            this.version = version;
+        }
+    }
 }

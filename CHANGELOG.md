@@ -3,14 +3,16 @@
 ## [1.0.7] - 2026-12-12
 
 ### Features
-- ORM optimistic locking: `@Version` on a `long`/`int` field makes `updateById` / `updateSelective` bump the column and append `AND <version> = ?`, so two writers racing on the same row cannot both commit; the loser gets `0` affected rows
-- `DatabaseManager` accepts a pool size and extra JDBC URL query parameters (`mysql-connector` accounts using `caching_sha2_password` over a non SSL connection need `allowPublicKeyRetrieval=true`); the previous seven argument constructors remain
-- `DatabaseManager` applies `journal_mode=WAL`, `busy_timeout=5000` and `synchronous=NORMAL` to SQLite so a single file survives concurrent read/write
-- `DatabaseManager#buildJdbcUrl` is a pure static helper, so the URL rules can be asserted without a Bukkit runtime
-- `@EnableDatabase` on a plugin main class makes `FloydPlugin` register `FloydDatabaseConfiguration`, which builds the connection pool from the framework owned `database.*` settings and declares the whole ORM chain (`TypeHandlerRegistry`, `EntityMetaRegistry`, `SqlDialect`, `SqlSessionFactory`, `TransactionTemplate`); without the annotation nothing is created, so plugins that do not use a database are unaffected. `OrmOptions` customises the snowflake node and batch size, and a plugin can override any bean by reusing its published name
+- ORM optimistic locking: `@Version` on a `long`/`int` field makes `updateById` / `updateSelective` bump the column and append `AND <version> = ?`, so two writers racing on the same row cannot both commit; the loser gets `0` affected rows. The in-memory version is bumped immediately in auto commit mode and on commit success inside a transaction (discarded on rollback), so it never runs ahead of the stored row
+- `DatabaseManager` accepts a pool size and extra JDBC connection properties, handed to the MySQL / PostgreSQL driver as connection properties rather than URL query parameters (so values need no percent encoding); the previous seven argument constructors remain. `database.jdbc-properties` defaults to empty, and `allowPublicKeyRetrieval=true` is added on demand for MySQL 8 `caching_sha2_password` accounts over a non SSL connection
+- `DatabaseManager` applies `journal_mode=WAL`, `busy_timeout=5000` and `synchronous=NORMAL` to SQLite as driver connection properties, so every pooled connection receives them, not only the first one
+- `DatabaseManager#buildJdbcUrl(type, host, port, name, dataFolder)` is a pure static helper for the URL alone, so the URL rules can be asserted without a Bukkit runtime
+- `@EnableDatabase` (now `@Inherited`) on a plugin main class makes `FloydPlugin` register `FloydDatabaseConfiguration`, which builds the connection pool from the framework owned `database.*` settings and declares the whole ORM chain (`TypeHandlerRegistry`, `EntityMetaRegistry`, `SqlDialect`, `SqlSessionFactory`, `TransactionTemplate`); without the annotation nothing is created, so plugins that do not use a database are unaffected. `OrmOptions` customises the snowflake node and batch size, and a plugin can override any bean by reusing its published name
 
 ### Behavior Changes
 - `SqlSession#upsert` rejects an entity declaring `@Version`: overwriting a row by primary key would bypass the optimistic lock, use `updateById` instead
+- `SqlSession#insert` / `insertIgnore` / `batchInsert` fail fast with `OrmException` when a wrapper (`Long` / `Integer`) `@Version` field is `null`, instead of writing `NULL` that makes every later `AND version = ?` miss
+- An increment overflow of a `@Version` field (`int` past its max, `long` past `Long.MAX_VALUE`) throws `OrmException` instead of silently wrapping
 - `DatabaseManager#getMinimumIdle` follows the pool size instead of a hard coded two, so a pool size of one is honoured
 
 ### Bug Fixes

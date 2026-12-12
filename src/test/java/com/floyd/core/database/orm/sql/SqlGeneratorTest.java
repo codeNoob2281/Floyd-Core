@@ -19,6 +19,7 @@ import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -226,8 +227,8 @@ public class SqlGeneratorTest {
     public void testUpdateById_NonVersionedEntityHasNoVersionFilter() {
         UpdatePlan plan = SqlGenerator.updateById(backpack, mySql);
 
-        assertEquals(false, plan.isVersioned());
-        assertTrue(!plan.sql().contains("`version`"));
+        assertFalse(plan.isVersioned());
+        assertFalse(plan.sql().contains("`version`"));
     }
 
     @Test

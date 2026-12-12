@@ -23,7 +23,9 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
 import java.util.ArrayList;
+import java.util.IdentityHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 /**
@@ -45,6 +47,14 @@ public final class DefaultSqlSession implements SqlSession {
 
     private boolean closed;
     private boolean transactionCompleted;
+
+    /**
+     * Version bumps raised inside a transaction, keyed by entity identity. The in-memory version is
+     * only written once the transaction commits, so a rollback never leaves the entity ahead of the
+     * stored row. Values are held per entity so saving the same instance twice inside one
+     * transaction keeps using the pending version instead of the stale field.
+     */
+    private final Map<Object, PendingVersionBump> pendingVersionBumps = new IdentityHashMap<>();
 
     DefaultSqlSession(Connection connection,
                       SqlDialect dialect,
@@ -146,6 +156,7 @@ public final class DefaultSqlSession implements SqlSession {
     public <T> T insert(T entity) {
         EntityMeta<T> meta = metaOf(entity);
         assignId(meta, entity);
+        requireInitialVersion(meta, entity);
         InsertPlan plan = SqlGenerator.insert(meta, dialect);
         boolean generated = meta.idColumn().isDatabaseGenerated();
         boolean viaReturning = generated && !dialect.supportsGetGeneratedKeys();
@@ -174,6 +185,7 @@ public final class DefaultSqlSession implements SqlSession {
     public <T> T insertIgnore(T entity) {
         EntityMeta<T> meta = metaOf(entity);
         assignId(meta, entity);
+        requireInitialVersion(meta, entity);
         InsertPlan plan = SqlGenerator.insertIgnore(meta, dialect);
         try (PreparedStatement statement = connection.prepareStatement(plan.sql())) {
             bindColumns(statement, plan.columns(), entity);
@@ -192,12 +204,14 @@ public final class DefaultSqlSession implements SqlSession {
         try (PreparedStatement statement = connection.prepareStatement(plan.sql())) {
             int index = bindColumns(statement, plan.columns(), entity);
             index = bind(meta.idColumn(), statement, index, id);
+            Object boundVersion = null;
             if (plan.isVersioned()) {
-                bind(plan.versionColumn(), statement, index, plan.versionColumn().read(entity));
+                boundVersion = resolveVersion(meta, plan.versionColumn(), entity);
+                bind(plan.versionColumn(), statement, index, boundVersion);
             }
             int affected = statement.executeUpdate();
             if (affected == 1) {
-                bumpVersion(meta, entity);
+                scheduleVersionBump(meta, plan.versionColumn(), entity, boundVersion);
             }
             return affected;
         } catch (SQLException e) {
@@ -219,12 +233,14 @@ public final class DefaultSqlSession implements SqlSession {
         try (PreparedStatement statement = connection.prepareStatement(plan.sql())) {
             int index = bindColumns(statement, plan.columns(), entity);
             index = bind(meta.idColumn(), statement, index, id);
+            Object boundVersion = null;
             if (plan.isVersioned()) {
-                bind(plan.versionColumn(), statement, index, plan.versionColumn().read(entity));
+                boundVersion = resolveVersion(meta, plan.versionColumn(), entity);
+                bind(plan.versionColumn(), statement, index, boundVersion);
             }
             int affected = statement.executeUpdate();
             if (affected == 1) {
-                bumpVersion(meta, entity);
+                scheduleVersionBump(meta, plan.versionColumn(), entity, boundVersion);
             }
             return affected;
         } catch (SQLException e) {
@@ -233,26 +249,105 @@ public final class DefaultSqlSession implements SqlSession {
     }
 
     /**
-     * Increments the in-memory version of a successfully updated entity, keeping its declared
-     * numeric type. Callers can therefore save the same instance again without reloading.
+     * Resolves the version value used to guard an update. Inside a transaction that already
+     * bumped this instance, the pending value supersedes the stale field so saving the same
+     * instance twice keeps working. A {@code null} wrapper version fails fast instead of silently
+     * rendering {@code AND version = NULL}, which never matches and would look like a lock conflict.
      *
-     * @param meta   the entity metadata
-     * @param entity the updated entity
-     * @param <T>    the entity type
+     * @param meta          the entity metadata
+     * @param versionColumn the version column, never {@code null} here
+     * @param entity        the entity being updated
+     * @return the current version value, never {@code null}
      */
-    private static <T> void bumpVersion(EntityMeta<T> meta, T entity) {
-        ColumnMeta versionColumn = meta.versionColumn();
+    private Object resolveVersion(EntityMeta<?> meta, ColumnMeta versionColumn, Object entity) {
+        PendingVersionBump pending = pendingVersionBumps.get(entity);
+        Object value = pending != null ? pending.value() : versionColumn.read(entity);
+        if (value == null) {
+            throw nullVersion(meta, versionColumn, "insert or update");
+        }
+        return value;
+    }
+
+    /**
+     * Computes the next version and either writes it now (auto commit, so the statement is already
+     * durable) or defers it until the surrounding transaction commits. A rollback therefore never
+     * leaves the in-memory entity ahead of the stored row.
+     *
+     * @param meta          the entity metadata
+     * @param versionColumn the version column, may be {@code null} for a non versioned entity
+     * @param entity        the updated entity
+     * @param current       the version value that guarded the update
+     * @throws SQLException when the auto commit flag cannot be read
+     */
+    private void scheduleVersionBump(EntityMeta<?> meta, ColumnMeta versionColumn, Object entity, Object current)
+            throws SQLException {
         if (versionColumn == null) {
             return;
         }
-        Object current = versionColumn.read(entity);
-        long next = (current instanceof Number number ? number.longValue() : 0L) + 1L;
-        Class<?> type = versionColumn.javaType();
-        if (type == Integer.class || type == int.class) {
-            versionColumn.write(entity, (int) next);
-        } else {
+        Object next = nextVersion(meta, versionColumn, current);
+        if (connection.getAutoCommit()) {
             versionColumn.write(entity, next);
+        } else {
+            pendingVersionBumps.put(entity, new PendingVersionBump(versionColumn, next));
         }
+    }
+
+    private static Object nextVersion(EntityMeta<?> meta, ColumnMeta versionColumn, Object current) {
+        long currentValue = ((Number) current).longValue();
+        long next = currentValue + 1L;
+        Class<?> type = versionColumn.javaType();
+        if (type == int.class || type == Integer.class) {
+            if (next > Integer.MAX_VALUE) {
+                throw versionOverflow(meta, versionColumn, currentValue);
+            }
+            return (int) next;
+        }
+        // A wrapped value would turn negative, which only happens at Long.MAX_VALUE
+        if (next < currentValue) {
+            throw versionOverflow(meta, versionColumn, currentValue);
+        }
+        return next;
+    }
+
+    private static OrmException versionOverflow(EntityMeta<?> meta, ColumnMeta versionColumn, long currentValue) {
+        return new OrmException("Version of entity " + meta.type().getName() + " field '"
+                + versionColumn.property() + "' overflowed while incrementing " + currentValue);
+    }
+
+    private static OrmException nullVersion(EntityMeta<?> meta, ColumnMeta versionColumn, String action) {
+        return new OrmException("Entity " + meta.type().getName() + " has a null @Version field '"
+                + versionColumn.property() + "'; set an initial version (for example 0 or 1) before " + action);
+    }
+
+    /**
+     * Rejects a versioned entity without an initial version, so the insert never writes {@code NULL}
+     * into the version column and every later update can match on a real value.
+     */
+    private static void requireInitialVersion(EntityMeta<?> meta, Object entity) {
+        ColumnMeta versionColumn = meta.versionColumn();
+        if (versionColumn != null && versionColumn.isInsertable() && versionColumn.read(entity) == null) {
+            throw nullVersion(meta, versionColumn, "inserting");
+        }
+    }
+
+    /**
+     * Writes the version bumps deferred during a committed transaction into the in-memory entities.
+     */
+    private void applyPendingVersionBumps() {
+        for (Map.Entry<Object, PendingVersionBump> entry : pendingVersionBumps.entrySet()) {
+            PendingVersionBump bump = entry.getValue();
+            bump.column().write(entry.getKey(), bump.value());
+        }
+        pendingVersionBumps.clear();
+    }
+
+    /**
+     * A version bump waiting for the surrounding transaction to commit.
+     *
+     * @param column the version column
+     * @param value  the version value to write on commit
+     */
+    private record PendingVersionBump(ColumnMeta column, Object value) {
     }
 
     @Override
@@ -291,6 +386,7 @@ public final class DefaultSqlSession implements SqlSession {
                         + entity.getClass().getName() + " next to " + meta.type().getName());
             }
             assignId(meta, entity);
+            requireInitialVersion(meta, entity);
         }
         InsertPlan plan = SqlGenerator.insert(meta, dialect);
         int chunkSize = chunkSize(plan.columns().size());
@@ -384,6 +480,7 @@ public final class DefaultSqlSession implements SqlSession {
             }
             connection.commit();
             transactionCompleted = true;
+            applyPendingVersionBumps();
         } catch (SQLException e) {
             throw new OrmException("Failed to commit the transaction", e);
         }
@@ -399,6 +496,7 @@ public final class DefaultSqlSession implements SqlSession {
             }
             connection.rollback();
             transactionCompleted = true;
+            pendingVersionBumps.clear();
         } catch (SQLException e) {
             throw new OrmException("Failed to roll back the transaction", e);
         }
@@ -420,6 +518,8 @@ public final class DefaultSqlSession implements SqlSession {
             return;
         }
         closed = true;
+        // A version bump only reaches the entity on commit; an uncommitted session discards it
+        pendingVersionBumps.clear();
         try {
             if (!connection.getAutoCommit() && !transactionCompleted && !connection.isClosed()) {
                 connection.rollback();

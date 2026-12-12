@@ -286,6 +286,44 @@ public class SqlSessionTest extends BaseTest {
     }
 
     @Test
+    public void testUpdateById_NullWrapperVersionFailsFast() {
+        TestEntities.WrapperVersionRow row = new TestEntities.WrapperVersionRow();
+        row.setId("w1");
+        row.setName("first");
+        // version intentionally left null
+
+        try (SqlSession session = factory.openSession()) {
+            OrmException exception = assertThrows(OrmException.class, () -> session.updateById(row));
+            assertTrue(exception.getMessage().contains("null @Version field 'version'"));
+        }
+    }
+
+    @Test
+    public void testUpdateById_VersionIntOverflowFailsFast() {
+        TestEntities.WrapperVersionRow row = new TestEntities.WrapperVersionRow();
+        row.setId("w2");
+        row.setName("first");
+        row.setVersion(Integer.MAX_VALUE);
+
+        try (SqlSession session = factory.openSession()) {
+            OrmException exception = assertThrows(OrmException.class, () -> session.updateById(row));
+            assertTrue(exception.getMessage().contains("overflowed"));
+        }
+    }
+
+    @Test
+    public void testInsert_NullWrapperVersionFailsFast() {
+        TestEntities.WrapperVersionRow row = new TestEntities.WrapperVersionRow();
+        row.setId("w3");
+        row.setName("first");
+
+        try (SqlSession session = factory.openSession()) {
+            OrmException exception = assertThrows(OrmException.class, () -> session.insert(row));
+            assertTrue(exception.getMessage().contains("before inserting"));
+        }
+    }
+
+    @Test
     public void testInsertIgnore_DoesNotReadGeneratedKeys() throws SQLException {
         TestEntities.Backpack backpack = new TestEntities.Backpack();
         backpack.setName("conflicting");
