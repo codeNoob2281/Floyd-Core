@@ -1,5 +1,26 @@
 # Changelog
 
+## [Unreleased]
+
+### Behavior Changes
+- `Condition#notIn` rejects an empty collection instead of rendering `1 = 1`: the always true filter let a `DELETE` wipe the whole table
+- `LogMessageFormatter` (and therefore `StrUtil#format`) treats `\\{}` as a placeholder and keeps both backslashes, where slf4j only inspected the previous character and dropped one
+
+### Features
+- `SqlSessionFactory(ConnectionProvider, long, long)` configures the snowflake worker and datacenter ids, so instances sharing a database no longer collide
+- `SqlGenerator.selectOne` renders a statement limited to two rows
+
+### Bug Fixes
+- `batchInsert` rolls back when a value conversion raises a runtime exception instead of committing the chunks already flushed
+- `batchInsert` no longer returns a negative row count when the driver reports `SUCCESS_NO_INFO`
+- `Condition#or` no longer leaks its flag into the criterion following an ignored empty group
+
+### Performance
+- `selectOne` reads at most two rows instead of loading the whole result set before detecting a duplicate
+
+### Security
+- ORM failure logs print the statement and the parameter count, not the parameter values
+
 ## [1.0.6] - 2026-07-19
 
 ### Features
