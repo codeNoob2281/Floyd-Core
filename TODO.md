@@ -51,7 +51,7 @@ ORM 分期计划。P0–P5 已完成，本轮补齐「部分更新 + 冲突忽�
 ## 已知边界
 
 - `updateSelective` 以 `null` 判断列是否写入，基本类型（`int` / `boolean`）永远写入；需要「不更新」时改用包装类型
-- `insertIgnore` 不回填自增主键（MySQL `INSERT IGNORE` 冲突时返回 0），实体保持 `null` id；MySQL 的 `INSERT IGNORE` 还会把超长、非空违约、类型转换错误降级为警告并丢行，其他方言只吞唯一键冲突
+- `insertIgnore` 不回填自增主键（MySQL 冲突时返回 0），实体保持 `null` id；只吞唯一键冲突，非空违约、超长、类型转换等错误在三种数据库上都会照常抛出
 - 条件参数经 `TypeHandler#toParameter` 转换，但 `Condition#raw` 的参数原样绑定
 - `batchInsert` 不回填自增主键；自动提交模式下自动包一层事务，运行时异常同样整体回滚；驱动返回 `SUCCESS_NO_INFO` 时按每条一行计数
 - SQLite 无 `getGeneratedKeys`，主键走 `RETURNING`；单语句参数上限 999

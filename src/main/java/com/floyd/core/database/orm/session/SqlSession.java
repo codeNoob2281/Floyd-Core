@@ -85,10 +85,9 @@ public interface SqlSession extends AutoCloseable {
      * The conflicting row is never overwritten. Auto generated keys are not read back, so an
      * entity using {@code IdStrategy.AUTO} keeps a {@code null} id after the call.
      * <p>
-     * PostgreSQL and SQLite only swallow unique key conflicts ({@code ON CONFLICT DO NOTHING}).
-     * MySQL uses {@code INSERT IGNORE}, which also downgrades data truncation, {@code NOT NULL}
-     * violations and conversion errors to warnings and drops the row: on MySQL a malformed
-     * entity is skipped as silently as a duplicate.
+     * Only a uniqueness conflict is skipped. A {@code NOT NULL}, foreign key or check violation,
+     * a value that does not fit the column and a conversion error still fail on every dialect, so
+     * a malformed entity is never dropped silently.
      *
      * @param entity the entity
      * @param <T>    the entity type

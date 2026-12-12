@@ -103,16 +103,21 @@ public interface SqlDialect {
     }
 
     /**
-     * Turns an {@code INSERT} into a statement that silently skips a row conflicting with an
-     * existing one, without updating it.
+     * Turns an {@code INSERT} into a statement that skips a row conflicting with an existing one,
+     * without updating it.
      * <p>
-     * PostgreSQL and SQLite append {@code ON CONFLICT DO NOTHING}; MySQL needs the
-     * {@code INSERT IGNORE} prefix and overrides this method.
+     * Only uniqueness conflicts (primary key or unique index) are skipped: a {@code NOT NULL},
+     * foreign key, check or conversion error still fails, which is what
+     * {@code SqlSession#insertIgnore} promises. PostgreSQL and SQLite express that with
+     * {@code ON CONFLICT DO NOTHING}; MySQL needs a no-op {@code ON DUPLICATE KEY UPDATE} on the
+     * primary key and overrides this method.
      *
-     * @param baseInsertSql the statement built by the ORM
+     * @param baseInsertSql  the statement built by the ORM
+     * @param quotedIdColumn the already quoted primary key column, the conflict target of the
+     *                       dialect specific no-op
      * @return the statement that ignores conflicts
      */
-    default String insertIgnore(String baseInsertSql) {
+    default String insertIgnore(String baseInsertSql, String quotedIdColumn) {
         return baseInsertSql + " ON CONFLICT DO NOTHING";
     }
 }

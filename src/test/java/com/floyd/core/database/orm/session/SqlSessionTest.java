@@ -296,7 +296,8 @@ public class SqlSessionTest extends BaseTest {
 
         ArgumentCaptor<String> sql = ArgumentCaptor.forClass(String.class);
         verify(connection).prepareStatement(sql.capture());
-        assertTrue(sql.getValue().startsWith("INSERT IGNORE INTO `player_backpack`"));
+        assertTrue(sql.getValue().startsWith("INSERT INTO `player_backpack`"));
+        assertTrue(sql.getValue().endsWith(" ON DUPLICATE KEY UPDATE `id` = `id`"));
         verify(statement, never()).getGeneratedKeys();
         assertNull(backpack.getId());
     }

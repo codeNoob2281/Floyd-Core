@@ -126,9 +126,9 @@ public class SqlGeneratorTest {
     }
 
     @Test
-    public void testInsertIgnore_MySqlPrefixesTheStatement() {
-        assertEquals("INSERT IGNORE INTO `player_home` (`id`, `owner`, `world`) VALUES (?, ?, ?)",
-                SqlGenerator.insertIgnore(home, mySql).sql());
+    public void testInsertIgnore_MySqlUsesANoOpOnDuplicateKey() {
+        assertEquals("INSERT INTO `player_home` (`id`, `owner`, `world`) VALUES (?, ?, ?)"
+                + " ON DUPLICATE KEY UPDATE `id` = `id`", SqlGenerator.insertIgnore(home, mySql).sql());
     }
 
     @Test

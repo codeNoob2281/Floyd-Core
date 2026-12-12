@@ -122,8 +122,8 @@ public final class SqlGenerator {
     }
 
     /**
-     * Builds an {@code INSERT ... ON CONFLICT DO NOTHING}, which skips a conflicting row instead
-     * of failing or overwriting it.
+     * Builds an insert that skips a row conflicting on a unique key instead of failing or
+     * overwriting it. Every other constraint violation still fails.
      *
      * @param meta    the entity metadata
      * @param dialect the active dialect
@@ -135,7 +135,8 @@ public final class SqlGenerator {
             throw new OrmException("Entity " + meta.type().getName()
                     + " has no insertable column besides the generated key, insertIgnore needs at least one");
         }
-        return new InsertPlan(dialect.insertIgnore(insert.sql()), insert.columns());
+        String quotedId = dialect.quote(meta.idColumn().columnName());
+        return new InsertPlan(dialect.insertIgnore(insert.sql(), quotedId), insert.columns());
     }
 
     /**

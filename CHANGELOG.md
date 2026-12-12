@@ -14,6 +14,7 @@
 - `batchInsert` rolls back when a value conversion raises a runtime exception instead of committing the chunks already flushed
 - `batchInsert` no longer returns a negative row count when the driver reports `SUCCESS_NO_INFO`
 - `Condition#or` no longer leaks its flag into the criterion following an ignored empty group
+- MySQL `insertIgnore` uses `ON DUPLICATE KEY UPDATE <pk> = <pk>` instead of `INSERT IGNORE`, so only a uniqueness conflict is skipped and a malformed row still fails
 
 ### Performance
 - `selectOne` reads at most two rows instead of loading the whole result set before detecting a duplicate

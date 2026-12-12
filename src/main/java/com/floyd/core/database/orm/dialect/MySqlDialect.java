@@ -48,17 +48,15 @@ public class MySqlDialect extends AbstractSqlDialect {
     }
 
     /**
-     * Rewrites the statement as {@code INSERT IGNORE}, which skips a conflicting row. Unlike the
-     * {@code ON CONFLICT DO NOTHING} used by the other dialects it also downgrades data
-     * truncation, {@code NOT NULL} violations and conversion errors to warnings, so a malformed
-     * row is dropped as quietly as a duplicate.
+     * Appends a no-op {@code ON DUPLICATE KEY UPDATE}, which only fires on a primary key or unique
+     * index conflict.
+     * <p>
+     * The shorter {@code INSERT IGNORE} is deliberately avoided: it also downgrades data
+     * truncation, {@code NOT NULL} violations and conversion errors to warnings and drops the row,
+     * so a malformed entity would disappear as quietly as a duplicate.
      */
     @Override
-    public String insertIgnore(String baseInsertSql) {
-        if (!baseInsertSql.startsWith("INSERT INTO")) {
-            throw new IllegalArgumentException("MySQL insert ignore expects an INSERT INTO statement, got: "
-                    + baseInsertSql);
-        }
-        return "INSERT IGNORE INTO" + baseInsertSql.substring("INSERT INTO".length());
+    public String insertIgnore(String baseInsertSql, String quotedIdColumn) {
+        return baseInsertSql + " ON DUPLICATE KEY UPDATE " + quotedIdColumn + " = " + quotedIdColumn;
     }
 }
