@@ -24,6 +24,7 @@ import java.sql.Statement;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
+import java.util.Date;
 import java.util.List;
 import java.util.UUID;
 
@@ -70,6 +71,7 @@ public class OrmSqliteIntegrationTest extends BaseTest {
             statement.execute("CREATE TABLE player_home (id INTEGER PRIMARY KEY, owner TEXT, world TEXT)");
             statement.execute("CREATE TABLE player_token (id TEXT PRIMARY KEY, value TEXT)");
             statement.execute("CREATE TABLE empty_row (id INTEGER PRIMARY KEY AUTOINCREMENT)");
+            statement.execute("CREATE TABLE dated_row (id INTEGER PRIMARY KEY AUTOINCREMENT, happened_at INTEGER)");
             statement.execute("CREATE TABLE versioned_row (id TEXT PRIMARY KEY, name TEXT, version BIGINT NOT NULL)");
         }
     }
@@ -363,6 +365,39 @@ public class OrmSqliteIntegrationTest extends BaseTest {
 
         try (SqlSession session = factory.openSession()) {
             assertEquals(createdAt, session.selectById(TestEntities.Backpack.class, backpack.getId()).getCreatedAt());
+        }
+    }
+
+    @Test
+    public void testInsert_RoundTripsJavaUtilDate() {
+        Date happenedAt = Date.from(Instant.now().truncatedTo(ChronoUnit.MILLIS));
+        TestEntities.DatedRow row = new TestEntities.DatedRow();
+        row.setHappenedAt(happenedAt);
+
+        try (SqlSession session = factory.openSession()) {
+            session.insert(row);
+        }
+
+        try (SqlSession session = factory.openSession()) {
+            TestEntities.DatedRow loaded = session.selectById(TestEntities.DatedRow.class, row.getId());
+            assertEquals(happenedAt, loaded.getHappenedAt());
+        }
+    }
+
+    @Test
+    public void testSelectList_MatchesJavaUtilDateColumn() {
+        TestEntities.DatedRow row = new TestEntities.DatedRow();
+        row.setHappenedAt(Date.from(Instant.now().truncatedTo(ChronoUnit.MILLIS)));
+        try (SqlSession session = factory.openSession()) {
+            session.insert(row);
+        }
+
+        try (SqlSession session = factory.openSession()) {
+            List<TestEntities.DatedRow> rows = session.selectList(TestEntities.DatedRow.class,
+                    Condition.where(TestEntities.DatedRow.class)
+                            .eq(TestEntities.DatedRow::getHappenedAt, row.getHappenedAt()));
+
+            assertEquals(1, rows.size());
         }
     }
 

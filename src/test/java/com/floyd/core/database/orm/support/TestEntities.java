@@ -6,6 +6,7 @@ import com.floyd.core.database.orm.annotation.Table;
 import com.floyd.core.database.orm.annotation.Version;
 
 import java.time.Instant;
+import java.util.Date;
 import java.util.UUID;
 
 /**
@@ -263,8 +264,7 @@ public final class TestEntities {
     /**
      * Caller assigned primary key plus a nullable wrapper version, used to test the null and int
      * overflow handling of the optimistic lock.
-     */
-    @Table("wrapper_version_row")
+     */    @Table("wrapper_version_row")
     public static class WrapperVersionRow {
 
         @Id(strategy = IdStrategy.INPUT)
@@ -295,6 +295,33 @@ public final class TestEntities {
 
         public void setVersion(Integer version) {
             this.version = version;
+        }
+    }
+
+    /**
+     * Entity using a legacy {@link Date} field.
+     */
+    @Table("dated_row")
+    public static class DatedRow {
+
+        @Id
+        private Long id;
+        private Date happenedAt;
+
+        public Long getId() {
+            return id;
+        }
+
+        public void setId(Long id) {
+            this.id = id;
+        }
+
+        public Date getHappenedAt() {
+            return happenedAt;
+        }
+
+        public void setHappenedAt(Date happenedAt) {
+            this.happenedAt = happenedAt;
         }
     }
 }

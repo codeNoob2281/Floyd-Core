@@ -6,6 +6,7 @@ import com.floyd.core.database.orm.dialect.MySqlDialect;
 import com.floyd.core.database.orm.dialect.PostgreSqlDialect;
 import com.floyd.core.database.orm.type.handler.BooleanTypeHandler;
 import com.floyd.core.database.orm.type.handler.ConvertedTypeHandler;
+import com.floyd.core.database.orm.type.handler.DateTypeHandler;
 import com.floyd.core.database.orm.type.handler.EnumTypeHandler;
 import com.floyd.core.database.orm.type.handler.InstantTypeHandler;
 import com.floyd.core.database.orm.type.handler.IntegerTypeHandler;
@@ -20,6 +21,8 @@ import java.sql.Timestamp;
 import java.sql.Types;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.ZoneOffset;
+import java.util.Date;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -157,6 +160,53 @@ public class TypeHandlerTest {
         when(resultSet.getObject(1)).thenReturn(java.sql.Date.valueOf("2026-01-02"));
 
         assertEquals(LocalDate.of(2026, 1, 2), new LocalDateTypeHandler().read(resultSet, 1));
+    }
+
+    @Test
+    public void testDateRead_FromTimestamp() throws Exception {
+        Instant instant = Instant.parse("2026-01-02T03:04:05.678Z");
+        when(resultSet.getObject(1)).thenReturn(Timestamp.from(instant));
+
+        assertEquals(Date.from(instant), new DateTypeHandler().read(resultSet, 1));
+    }
+
+    @Test
+    public void testDateRead_PreservesSqlNull() throws Exception {
+        when(resultSet.getObject(1)).thenReturn(null);
+
+        assertNull(new DateTypeHandler().read(resultSet, 1));
+    }
+
+    @Test
+    public void testDateRead_FromSqlDate() throws Exception {
+        when(resultSet.getObject(1)).thenReturn(java.sql.Date.valueOf("2026-01-02"));
+
+        assertEquals(Date.from(LocalDate.of(2026, 1, 2).atStartOfDay().toInstant(ZoneOffset.UTC)),
+                new DateTypeHandler().read(resultSet, 1));
+    }
+
+    @Test
+    public void testDateWrite_BindsTimestamp() throws Exception {
+        Date date = Date.from(Instant.parse("2026-01-02T03:04:05.678Z"));
+
+        new DateTypeHandler().write(statement, 1, date, mySql);
+
+        verify(statement).setTimestamp(1, new Timestamp(date.getTime()));
+    }
+
+    @Test
+    public void testDateWrite_BindsNullWithTimestampType() throws Exception {
+        new DateTypeHandler().write(statement, 1, null, mySql);
+
+        verify(statement).setNull(1, Types.TIMESTAMP);
+    }
+
+    @Test
+    public void testDateToParameter_ConvertsToTimestamp() {
+        Date date = Date.from(Instant.parse("2026-01-02T03:04:05.678Z"));
+
+        assertEquals(new Timestamp(date.getTime()), new DateTypeHandler().toParameter(date, mySql));
+        assertNull(new DateTypeHandler().toParameter(null, mySql));
     }
 
     @Test

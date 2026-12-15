@@ -1,5 +1,10 @@
 # Changelog
 
+## [Unreleased]
+
+### Features
+- ORM: add a built-in `TypeHandler` for `java.util.Date`, mapped as a JDBC `TIMESTAMP` (millisecond precision) for inserts, reads and condition parameters, so legacy entities with `Date` fields no longer fail metadata resolution. New entities should prefer `Instant` / `LocalDateTime` / `LocalDate`
+
 ## [1.0.7] - 2026-12-12
 
 ### Features

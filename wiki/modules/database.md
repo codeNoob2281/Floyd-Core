@@ -324,7 +324,9 @@ public class PlayerBackpack {
 
 ### 内置字段类型
 
-`TypeHandlerRegistry` 默认注册：`String`、`Integer`、`Long`、`Double`、`Float`、`Boolean`、`BigDecimal`、`UUID`、`byte[]`、`Instant`、`LocalDateTime`、`LocalDate`，以及枚举（`@Enumerated`）。基本类型自动装箱匹配；其他类型用 `@Convert` 或注册自定义 `TypeHandler`。
+`TypeHandlerRegistry` 默认注册：`String`、`Integer`、`Long`、`Double`、`Float`、`Boolean`、`BigDecimal`、`UUID`、`byte[]`、`Instant`、`LocalDateTime`、`LocalDate`、`java.util.Date`，以及枚举（`@Enumerated`）。基本类型自动装箱匹配；其他类型用 `@Convert` 或注册自定义 `TypeHandler`。
+
+`java.util.Date` 按 JDBC `TIMESTAMP`（毫秒精度）映射：写入与条件参数都转成 `java.sql.Timestamp`，读取兼容驱动返回的 `Timestamp` / `java.sql.Date` / `LocalDateTime` / `Instant` / 数字 / 字符串。该支持用于兼容遗留实体，新实体优先使用 `Instant` / `LocalDateTime` / `LocalDate`。
 
 ### CRUD（`SqlSession`）
 

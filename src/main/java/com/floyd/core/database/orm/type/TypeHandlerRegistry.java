@@ -4,6 +4,7 @@ import com.floyd.core.database.orm.exception.OrmException;
 import com.floyd.core.database.orm.type.handler.BigDecimalTypeHandler;
 import com.floyd.core.database.orm.type.handler.BooleanTypeHandler;
 import com.floyd.core.database.orm.type.handler.ByteArrayTypeHandler;
+import com.floyd.core.database.orm.type.handler.DateTypeHandler;
 import com.floyd.core.database.orm.type.handler.DoubleTypeHandler;
 import com.floyd.core.database.orm.type.handler.FloatTypeHandler;
 import com.floyd.core.database.orm.type.handler.InstantTypeHandler;
@@ -18,6 +19,7 @@ import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.util.Date;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
@@ -51,6 +53,7 @@ public class TypeHandlerRegistry {
         register(Instant.class, new InstantTypeHandler());
         register(LocalDateTime.class, new LocalDateTimeTypeHandler());
         register(LocalDate.class, new LocalDateTypeHandler());
+        register(Date.class, new DateTypeHandler());
     }
 
     /**

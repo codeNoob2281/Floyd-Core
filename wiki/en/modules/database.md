@@ -309,7 +309,9 @@ An `AUTO` entity cannot use `upsert` (it needs an assigned key).
 
 ### Built-in field types
 
-`TypeHandlerRegistry` registers `String`, `Integer`, `Long`, `Double`, `Float`, `Boolean`, `BigDecimal`, `UUID`, `byte[]`, `Instant`, `LocalDateTime`, `LocalDate` and enums (`@Enumerated`). Primitives are boxed automatically; use `@Convert` or register a custom `TypeHandler` for anything else.
+`TypeHandlerRegistry` registers `String`, `Integer`, `Long`, `Double`, `Float`, `Boolean`, `BigDecimal`, `UUID`, `byte[]`, `Instant`, `LocalDateTime`, `LocalDate`, `java.util.Date` and enums (`@Enumerated`). Primitives are boxed automatically; use `@Convert` or register a custom `TypeHandler` for anything else.
+
+`java.util.Date` is mapped as a JDBC `TIMESTAMP` (millisecond precision): writes and condition parameters are converted to `java.sql.Timestamp`, and reads accept the `Timestamp` / `java.sql.Date` / `LocalDateTime` / `Instant` / numeric / string shapes drivers return. The support is meant for legacy entities; prefer `Instant` / `LocalDateTime` / `LocalDate` in new entities.
 
 ### CRUD (`SqlSession`)
 
