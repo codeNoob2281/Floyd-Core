@@ -26,6 +26,7 @@ import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -646,6 +647,71 @@ public class OrmSqliteIntegrationTest extends BaseTest {
             TestEntities.VersionedRow reloaded = session.selectById(TestEntities.VersionedRow.class, "v6");
             assertEquals("third", reloaded.getName());
             assertEquals(3L, reloaded.getVersion());
+        }
+    }
+
+    @Test
+    public void testExecute_ExecutesRawSqlAndReturnsTheAffectedRowCount() {
+        try (SqlSession session = factory.openSession()) {
+            assertEquals(1, session.execute(
+                    "INSERT INTO player_home (id, owner, world) VALUES (?, ?, ?)", 501L, "owner", "world"));
+            assertEquals(1, session.execute(
+                    "UPDATE player_home SET world = ? WHERE id = ?", "nether", 501L));
+            assertEquals(0, session.execute(
+                    "DELETE FROM player_home WHERE id = ?", 999L));
+        }
+
+        try (SqlSession session = factory.openSession()) {
+            assertEquals(1L, session.count(TestEntities.Home.class,
+                    Condition.where(TestEntities.Home.class).eq(TestEntities.Home::getId, 501L)));
+        }
+    }
+
+    @Test
+    public void testExecute_JoinsTheEnclosingTransaction() {
+        assertThrows(IllegalStateException.class, () -> transactions.run(session -> {
+            session.execute("INSERT INTO player_home (id, owner, world) VALUES (?, ?, ?)",
+                    502L, "owner", "world");
+            throw new IllegalStateException("boom");
+        }));
+
+        try (SqlSession session = factory.openSession()) {
+            assertEquals(0L, session.count(TestEntities.Home.class, null));
+        }
+    }
+
+    @Test
+    public void testQueryForList_ReturnsColumnLabelKeyedRows() {
+        try (SqlSession session = factory.openSession()) {
+            session.execute("INSERT INTO player_home (id, owner, world) VALUES (?, ?, ?)",
+                    1L, "owner", "world-1");
+            session.execute("INSERT INTO player_home (id, owner, world) VALUES (?, ?, ?)",
+                    2L, "owner", null);
+
+            List<Map<String, Object>> rows = session.queryForList(
+                    "SELECT id AS player_id, world FROM player_home ORDER BY id");
+
+            assertEquals(2, rows.size());
+            assertTrue(rows.get(0).containsKey("player_id"));
+            assertEquals(1, ((Number) rows.get(0).get("player_id")).intValue());
+            assertEquals("world-1", rows.get(0).get("world"));
+            assertTrue(rows.get(1).containsKey("world"));
+            assertNull(rows.get(1).get("world"));
+        }
+    }
+
+    @Test
+    public void testQuery_MapsRowsWithTheGivenRowMapper() {
+        try (SqlSession session = factory.openSession()) {
+            session.execute("INSERT INTO player_home (id, owner, world) VALUES (?, ?, ?)",
+                    1L, "owner", "world-1");
+            session.execute("INSERT INTO player_home (id, owner, world) VALUES (?, ?, ?)",
+                    2L, "owner", "world-2");
+
+            List<String> worlds = session.query(
+                    "SELECT world FROM player_home ORDER BY id", resultSet -> resultSet.getString(1));
+
+            assertEquals(List.of("world-1", "world-2"), worlds);
         }
     }
 

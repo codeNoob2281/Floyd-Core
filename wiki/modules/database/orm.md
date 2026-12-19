@@ -89,6 +89,29 @@ public class PlayerBackpack {
 | `deleteById(type, id)` / `delete(type, condition)` | 删除；`delete` 空条件直接拒绝 |
 | `batchInsert(list)` | 单语句分批插入，自动开启事务，任一失败整体回滚 |
 
+### 直接执行 SQL
+
+需要绕过实体映射时，`SqlSession` 可以直接执行 SQL（仍走同一个连接与事务）：
+
+| 方法 | 说明 |
+| --- | --- |
+| `execute(String sql, Object... params)` | 执行 INSERT / UPDATE / DELETE / DDL，返回受影响行数 |
+| `query(String sql, RowMapper<T> rowMapper, Object... params)` | 查询，并用 `RowMapper` 逐行映射 |
+| `queryForList(String sql, Object... params)` | 查询，返回 `List<Map<String, Object>>`（键为列标签，按列序） |
+
+```java
+int affected = session.execute(
+        "UPDATE player_backpack SET level = ? WHERE owner = ?", 5, uuid);
+
+List<Map<String, Object>> rows = session.queryForList(
+        "SELECT id, level FROM player_backpack WHERE level >= ?", 2);
+
+List<String> names = session.query(
+        "SELECT name FROM player_backpack ORDER BY id", rs -> rs.getString(1));
+```
+
+参数用 `?` 占位并按位置 `setObject` 绑定；SQL 原样执行，不经过 `Condition` 的防全表删等保护。
+
 ### 条件与排序
 
 条件用方法引用表达列，参数经类型处理器绑定，避免手写列名与注入：

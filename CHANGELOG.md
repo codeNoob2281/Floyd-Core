@@ -3,6 +3,7 @@
 ## [Unreleased]
 
 ### Features
+- ORM: `SqlSession` exposes raw SQL entry points — `execute(String, Object...)` runs DML / DDL and returns the affected row count, `query(String, RowMapper, Object...)` maps rows through a `RowMapper` and `queryForList(String, Object...)` returns column-label keyed maps; all share the session connection and transaction
 - ORM: add a built-in `TypeHandler` for `java.util.Date`, mapped as a JDBC `TIMESTAMP` (millisecond precision) for inserts, reads and condition parameters, so legacy entities with `Date` fields no longer fail metadata resolution. New entities should prefer `Instant` / `LocalDateTime` / `LocalDate`
 
 ## [1.0.7] - 2026-12-12

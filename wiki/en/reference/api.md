@@ -139,7 +139,7 @@ Key types by package, limited to the public surface (`com.floyd.core`).
 | Type | Description |
 | --- | --- |
 | `SqlSessionFactory` | ORM entry: `openSession(...)`, `transactionTemplate()`; custom snowflake node and batch size |
-| `SqlSession` | Single connection unit of work: `selectById` / `selectOne` / `selectList` / `count` / `insert` / `insertIgnore` / `upsert` / `updateById` / `updateSelective` / `deleteById` / `delete` / `batchInsert` / `commit` / `rollback` |
+| `SqlSession` | Single connection unit of work: `selectById` / `selectOne` / `selectList` / `count` / `insert` / `insertIgnore` / `upsert` / `updateById` / `updateSelective` / `deleteById` / `delete` / `batchInsert` / `execute` / `query` / `queryForList` / `commit` / `rollback` |
 | `TransactionTemplate` | Transaction template: `execute` / `run` / `inTransaction`, nested calls use savepoints |
 | `OrmOptions` | `workerId` / `datacenterId` / `batchSize` tuning (record) |
 | `annotation.Table` / `Id` / `IdStrategy` / `Column` / `Version` / `Enumerated` / `EnumType` / `Convert` | Entity mapping annotations |

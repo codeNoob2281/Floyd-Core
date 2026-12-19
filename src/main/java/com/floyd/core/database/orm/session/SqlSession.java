@@ -1,10 +1,13 @@
 package com.floyd.core.database.orm.session;
 
+import com.floyd.core.database.orm.mapper.RowMapper;
 import com.floyd.core.database.orm.query.Condition;
 import com.floyd.core.database.orm.query.Sort;
+import org.intellij.lang.annotations.Language;
 
 import java.sql.Connection;
 import java.util.List;
+import java.util.Map;
 
 /**
  * A unit of work bound to a single JDBC connection.
@@ -155,6 +158,45 @@ public interface SqlSession extends AutoCloseable {
      *         {@link java.sql.Statement#SUCCESS_NO_INFO} counts each batch entry as one row
      */
     <T> int batchInsert(List<T> entities);
+
+    /**
+     * Executes a raw SQL statement and returns the affected row count.
+     * <p>
+     * Use this for statements that do not return rows, such as {@code INSERT}, {@code UPDATE},
+     * {@code DELETE} or DDL. The statement runs on the session connection, so it joins the
+     * enclosing transaction instead of opening a new connection; in auto commit mode it commits
+     * immediately. Parameters are bound by position through
+     * {@link java.sql.PreparedStatement#setObject(int, Object)}.
+     *
+     * @param sql    the SQL statement, {@code ?} placeholders mark the parameters
+     * @param params the parameters in placeholder order, may be omitted
+     * @return the affected row count
+     * @throws IllegalArgumentException when {@code sql} is null or blank
+     */
+    int execute(@Language("SQL") String sql, Object... params);
+
+    /**
+     * Executes a raw SQL query and maps every row through the given {@link RowMapper}.
+     *
+     * @param sql       the SQL query, {@code ?} placeholders mark the parameters
+     * @param rowMapper maps each row of the result set
+     * @param params    the parameters in placeholder order, may be omitted
+     * @param <T>       the row type
+     * @return the mapped rows, never {@code null}
+     */
+    <T> List<T> query(@Language("SQL") String sql, RowMapper<T> rowMapper, Object... params);
+
+    /**
+     * Executes a raw SQL query and returns every row as a column label to value map.
+     * <p>
+     * Each row is a {@link java.util.LinkedHashMap} that preserves the column order of the
+     * result set. A SQL {@code NULL} column is stored as a {@code null} value.
+     *
+     * @param sql    the SQL query, {@code ?} placeholders mark the parameters
+     * @param params the parameters in placeholder order, may be omitted
+     * @return the rows, never {@code null}
+     */
+    List<Map<String, Object>> queryForList(@Language("SQL") String sql, Object... params);
 
     /**
      * Inserts an entity, or updates it when the primary key already exists.

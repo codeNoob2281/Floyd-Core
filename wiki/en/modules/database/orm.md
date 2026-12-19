@@ -89,6 +89,29 @@ An `AUTO` entity cannot use `upsert` (it needs an assigned key).
 | `deleteById(type, id)` / `delete(type, condition)` | Delete; an empty `delete` condition is rejected |
 | `batchInsert(list)` | Batched single statement, one transaction, any failure rolls back |
 
+### Raw SQL
+
+When you need to bypass entity mapping, `SqlSession` can execute SQL directly (still on the same connection and transaction):
+
+| Method | Description |
+| --- | --- |
+| `execute(String sql, Object... params)` | Runs INSERT / UPDATE / DELETE / DDL and returns the affected row count |
+| `query(String sql, RowMapper<T> rowMapper, Object... params)` | Runs a query and maps each row through a `RowMapper` |
+| `queryForList(String sql, Object... params)` | Runs a query and returns `List<Map<String, Object>>` keyed by column label in column order |
+
+```java
+int affected = session.execute(
+        "UPDATE player_backpack SET level = ? WHERE owner = ?", 5, uuid);
+
+List<Map<String, Object>> rows = session.queryForList(
+        "SELECT id, level FROM player_backpack WHERE level >= ?", 2);
+
+List<String> names = session.query(
+        "SELECT name FROM player_backpack ORDER BY id", rs -> rs.getString(1));
+```
+
+Parameters use `?` placeholders bound positionally; the SQL runs unchanged and is not protected by `Condition`'s guards against unbounded deletes.
+
 ### Conditions and sorting
 
 Conditions name columns through method references and bind parameters through the type handlers, so there is no hand written column name and no injection:
