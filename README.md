@@ -89,7 +89,7 @@ GitHub Packages, building from source and the `maven-shade-plugin` setup are cov
   [Build & test](https://codeNoob2281.github.io/Floyd-Core/en/guide/testing)
 - **Modules** — [Commands](https://codeNoob2281.github.io/Floyd-Core/en/modules/command) ·
   [Permissions](https://codeNoob2281.github.io/Floyd-Core/en/modules/permission) ·
-  [Database](https://codeNoob2281.github.io/Floyd-Core/en/modules/database) ·
+  [Database](https://codeNoob2281.github.io/Floyd-Core/en/modules/database/) ·
   [Item serialization](https://codeNoob2281.github.io/Floyd-Core/en/modules/inventory) ·
   [Utilities](https://codeNoob2281.github.io/Floyd-Core/en/modules/common)
 - **More** — [Walkthrough](https://codeNoob2281.github.io/Floyd-Core/en/example/floyd-backpack) ·

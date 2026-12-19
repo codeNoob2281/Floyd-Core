@@ -35,7 +35,7 @@
 | Type-safe config | `PluginSettingsHolder`, `PluginSettingsManager` | [Configuration](/en/guide/configuration) |
 | Localized messages | `I18nMessageHolder`, `LocaleMessage` | [Internationalization](/en/guide/i18n) |
 | Logging | `ConsoleLoggerFactory`, `Logger` | [Logging](/en/guide/logging) |
-| Database & ORM | `DatabaseManager`, SQL builders, `SqlSessionFactory` / `SqlSession` / `TransactionTemplate` | [Database](/en/modules/database) |
+| Database & ORM | `DatabaseManager`, SQL builders, `SqlSessionFactory` / `SqlSession` / `TransactionTemplate` | [Database](/en/modules/database/) |
 | Item serialization | `ItemStackSerializer` | [Item Serialization](/en/modules/inventory) |
 | Utilities | `StrUtil`, `FileUtil`, `DateUtil`, `Trie`, `TypeConverter` | [Utilities & Type Conversion](/en/modules/common) |
 

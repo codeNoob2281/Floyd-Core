@@ -6,6 +6,7 @@ import com.floyd.core.database.orm.annotation.Table;
 import com.floyd.core.database.orm.annotation.Version;
 
 import java.time.Instant;
+import java.util.Date;
 import java.util.UUID;
 
 /**
@@ -87,7 +88,7 @@ public final class TestEntities {
     @Table("player_home")
     public static class Home {
 
-        @Id(strategy = IdStrategy.SNOWFLAKE)
+        @Id(strategy = IdStrategy.ASSIGN_ID)
         private Long id;
         private UUID owner;
         private String world;
@@ -295,6 +296,33 @@ public final class TestEntities {
 
         public void setVersion(Integer version) {
             this.version = version;
+        }
+    }
+
+    /**
+     * Entity using a legacy {@link Date} field.
+     */
+    @Table("dated_row")
+    public static class DatedRow {
+
+        @Id
+        private Long id;
+        private Date happenedAt;
+
+        public Long getId() {
+            return id;
+        }
+
+        public void setId(Long id) {
+            this.id = id;
+        }
+
+        public Date getHappenedAt() {
+            return happenedAt;
+        }
+
+        public void setHappenedAt(Date happenedAt) {
+            this.happenedAt = happenedAt;
         }
     }
 }

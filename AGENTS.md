@@ -56,9 +56,9 @@ Floyd-Core 是 **Minecraft 插件开发框架**（库，不是可独立运行的
   - `query`：`Condition` / `Sort`，列用方法引用（`Entity::getLevel`）表达
   - `sql`：`SqlGenerator`，纯函数生成 SQL，可脱离数据库断言
   - `session`：`SqlSession` / `DefaultSqlSession` / `TransactionTemplate`
-  - `id`：`IdGenerator`，UUID 与雪花两种实现
+  - `id`：`IdGenerator`，内置 UUID 与雪花实现（`ASSIGN_ID` 默认雪花，可经 `OrmOptions#idGenerator` 全局自定义）
   - `mapper`：`RowMapper` / `EntityRowMapper`
-  - 主键策略：`AUTO` / `INPUT` / `UUID` / `SNOWFLAKE`
+  - 主键策略：`AUTO` / `INPUT` / `UUID` / `ASSIGN_ID`
   - 写入：`insert`、`insertIgnore`、`upsert`、`updateById`、`updateSelective`、`batchInsert`
   - 乐观锁：`@Version` 字段使 `updateById` / `updateSelective` 追加 `AND version = ?` 并把版本 +1，冲突返回 0 行；`upsert` 拒绝版本实体
   - 事务：`TransactionTemplate`，按线程绑定，嵌套用 savepoint，异常自动回滚

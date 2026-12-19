@@ -90,7 +90,7 @@ public void clear(Player player) { }
 
 ## ORM 注解
 
-用于 `com.floyd.core.database.orm` 的 PO ↔ 表映射，详见[数据库 · ORM 映射与读写](/modules/database#orm-映射与读写)。
+用于 `com.floyd.core.database.orm` 的 PO ↔ 表映射，各注解属性的完整说明见[数据库 · 注解配置](/modules/database/annotations)。
 
 ### @Table
 
@@ -110,7 +110,7 @@ public void clear(Player player) { }
 | --- | --- | --- | --- |
 | `strategy` | `IdStrategy` | `AUTO` | 主键生成策略 |
 
-- `IdStrategy`：`AUTO`（数据库自增）/ `INPUT`（调用方赋值）/ `UUID` / `SNOWFLAKE`
+- `IdStrategy`：`AUTO`（数据库自增）/ `INPUT`（调用方赋值）/ `UUID` / `ASSIGN_ID`
 - 目标：`FIELD`
 
 ### @Column

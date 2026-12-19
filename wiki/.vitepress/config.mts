@@ -32,7 +32,17 @@ const zhTheme = {
         items: [
           { text: '命令系统', link: '/modules/command' },
           { text: '权限系统', link: '/modules/permission' },
-          { text: '数据库', link: '/modules/database' },
+          {
+            text: '数据库',
+            link: '/modules/database/',
+            collapsed: false,
+            items: [
+              { text: '连接与配置', link: '/modules/database/connection' },
+              { text: 'SQL 构建器', link: '/modules/database/sql-builder' },
+              { text: 'ORM 映射与读写', link: '/modules/database/orm' },
+              { text: '注解配置', link: '/modules/database/annotations' }
+            ]
+          },
           { text: '物品序列化', link: '/modules/inventory' },
           { text: '工具与类型转换', link: '/modules/common' }
         ]
@@ -110,7 +120,17 @@ const enTheme = {
         items: [
           { text: 'Command System', link: '/en/modules/command' },
           { text: 'Permission System', link: '/en/modules/permission' },
-          { text: 'Database', link: '/en/modules/database' },
+          {
+            text: 'Database',
+            link: '/en/modules/database/',
+            collapsed: false,
+            items: [
+              { text: 'Connection and Configuration', link: '/en/modules/database/connection' },
+              { text: 'SQL Builders', link: '/en/modules/database/sql-builder' },
+              { text: 'ORM Mapping and CRUD', link: '/en/modules/database/orm' },
+              { text: 'Annotation Configuration', link: '/en/modules/database/annotations' }
+            ]
+          },
           { text: 'Item Serialization', link: '/en/modules/inventory' },
           { text: 'Utilities & Type Conversion', link: '/en/modules/common' }
         ]

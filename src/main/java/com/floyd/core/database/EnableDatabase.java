@@ -11,7 +11,7 @@ import java.lang.annotation.Target;
  * Enables database support for a Floyd plugin.
  * <p>
  * Put it on the plugin main class. {@code FloydPlugin} then registers
- * {@link FloydDatabaseConfiguration}, which creates the {@link DatabaseManager} from the
+ * {@link DatabaseConfiguration}, which creates the {@link DatabaseManager} from the
  * {@code database.*} configuration and lets the ORM auto-configuration wire the rest. Without the
  * annotation no connection pool is created and the ORM stays dormant, so a plugin that does not
  * use a database pays nothing.

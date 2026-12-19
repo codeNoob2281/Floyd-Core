@@ -138,10 +138,10 @@
 
 | 类型 | 说明 |
 | --- | --- |
-| `SqlSessionFactory` | ORM 入口：`openSession(...)`、`transactionTemplate()`；支持自定义雪花节点与批大小 |
-| `SqlSession` | 单连接工作单元：`selectById` / `selectOne` / `selectList` / `count` / `insert` / `insertIgnore` / `upsert` / `updateById` / `updateSelective` / `deleteById` / `delete` / `batchInsert` / `commit` / `rollback` |
+| `SqlSessionFactory` | ORM 入口：`openSession(...)`、`transactionTemplate()`；支持自定义 id 生成器、雪花节点与批大小 |
+| `SqlSession` | 单连接工作单元：`selectById` / `selectOne` / `selectList` / `count` / `insert` / `insertIgnore` / `upsert` / `updateById` / `updateSelective` / `deleteById` / `delete` / `batchInsert` / `execute` / `query` / `queryForList` / `commit` / `rollback` |
 | `TransactionTemplate` | 事务模板：`execute` / `run` / `inTransaction`，嵌套用 savepoint |
-| `OrmOptions` | `workerId` / `datacenterId` / `batchSize` 调优（record） |
+| `OrmOptions` | `workerId` / `datacenterId` / `batchSize` / `idGenerator` 调优（record） |
 | `annotation.Table` / `Id` / `IdStrategy` / `Column` / `Version` / `Enumerated` / `EnumType` / `Convert` | 实体映射注解 |
 | `meta.EntityMeta` / `ColumnMeta` / `EntityMetaRegistry` / `NamingStrategy` / `SnakeCaseNamingStrategy` | 实体元数据与命名 |
 | `type.TypeHandler` / `TypeHandlerRegistry`（+ `type.handler.*` 内置实现） | 类型处理器 |

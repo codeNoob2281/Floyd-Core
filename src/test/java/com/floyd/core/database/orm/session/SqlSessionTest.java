@@ -17,12 +17,14 @@ import org.mockito.ArgumentCaptor;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
+import java.sql.ResultSetMetaData;
 import java.sql.SQLException;
 import java.sql.Statement;
 import java.sql.Types;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -514,6 +516,111 @@ public class SqlSessionTest extends BaseTest {
                         () -> session.selectList(TestEntities.Backpack.class, null));
                 assertTrue(exception.getMessage().contains("no such table"));
             });
+        }
+    }
+
+    @Test
+    public void testExecute_BindsParametersAndReturnsAffectedRows() throws SQLException {
+        when(statement.execute()).thenReturn(false);
+        when(statement.getUpdateCount()).thenReturn(2);
+
+        try (SqlSession session = factory.openSession()) {
+            assertEquals(2, session.execute(
+                    "UPDATE player_backpack SET level = ? WHERE owner = ?", 5, "steve"));
+        }
+
+        verify(connection).prepareStatement("UPDATE player_backpack SET level = ? WHERE owner = ?");
+        verify(statement).setObject(1, 5);
+        verify(statement).setObject(2, "steve");
+        verify(statement).execute();
+        verify(statement).getUpdateCount();
+    }
+
+    @Test
+    public void testExecute_ReturnsZeroWhenTheDriverReportsNoUpdateCount() throws SQLException {
+        when(statement.execute()).thenReturn(false);
+        when(statement.getUpdateCount()).thenReturn(-1);
+
+        try (SqlSession session = factory.openSession()) {
+            assertEquals(0, session.execute("ALTER TABLE player_backpack ADD COLUMN note TEXT"));
+        }
+
+        verify(statement).execute();
+        verify(statement).getUpdateCount();
+    }
+
+    @Test
+    public void testExecute_WrapsSqlFailures() throws SQLException {
+        when(connection.prepareStatement(anyString())).thenThrow(new SQLException("syntax error"));
+
+        try (SqlSession session = factory.openSession()) {
+            silently(() -> {
+                OrmException exception = assertThrows(OrmException.class,
+                        () -> session.execute("ALTER TABLE nope"));
+                assertTrue(exception.getMessage().contains("syntax error"));
+            });
+        }
+    }
+
+    @Test
+    public void testQueryForList_MapsRowsByColumnLabel() throws SQLException {
+        ResultSetMetaData metaData = mock(ResultSetMetaData.class);
+        when(resultSet.getMetaData()).thenReturn(metaData);
+        when(metaData.getColumnCount()).thenReturn(2);
+        when(metaData.getColumnLabel(1)).thenReturn("id");
+        when(metaData.getColumnLabel(2)).thenReturn("name");
+        when(resultSet.next()).thenReturn(true, true, false);
+        when(resultSet.getObject(1)).thenReturn(1L, 2L);
+        when(resultSet.getObject(2)).thenReturn("first", "second");
+
+        try (SqlSession session = factory.openSession()) {
+            List<Map<String, Object>> rows = session.queryForList(
+                    "SELECT id, name FROM player_backpack WHERE level >= ?", 2);
+            assertEquals(2, rows.size());
+            assertEquals(1L, rows.get(0).get("id"));
+            assertEquals("first", rows.get(0).get("name"));
+            assertEquals(2L, rows.get(1).get("id"));
+        }
+
+        verify(statement).setObject(1, 2);
+    }
+
+    @Test
+    public void testQuery_MapsRowsWithTheGivenRowMapper() throws SQLException {
+        when(resultSet.next()).thenReturn(true, true, false);
+        when(resultSet.getString("name")).thenReturn("first", "second");
+
+        try (SqlSession session = factory.openSession()) {
+            List<String> names = session.query(
+                    "SELECT name FROM player_backpack WHERE level >= ?",
+                    rs -> rs.getString("name"), 2);
+            assertEquals(List.of("first", "second"), names);
+        }
+
+        verify(statement).setObject(1, 2);
+    }
+
+    @Test
+    public void testQueryForList_ReturnsAnEmptyListWhenNoRowsMatch() throws SQLException {
+        when(resultSet.next()).thenReturn(false);
+
+        try (SqlSession session = factory.openSession()) {
+            assertTrue(session.queryForList("SELECT id FROM player_backpack").isEmpty());
+        }
+    }
+
+    @Test
+    public void testExecute_RejectsBlankSql() {
+        try (SqlSession session = factory.openSession()) {
+            assertThrows(IllegalArgumentException.class, () -> session.execute(" "));
+        }
+    }
+
+    @Test
+    public void testQuery_RejectsNullRowMapper() {
+        try (SqlSession session = factory.openSession()) {
+            assertThrows(IllegalArgumentException.class,
+                    () -> session.query("SELECT 1", null));
         }
     }
 }

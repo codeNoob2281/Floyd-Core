@@ -1,19 +1,23 @@
 package com.floyd.core.database.orm;
 
+import com.floyd.core.database.orm.id.IdGenerator;
+
 /**
  * Optional tuning for the ORM auto-configuration.
  * <p>
- * Define a bean of this type in a plugin to change the snowflake node or the batch size; without
- * it {@link #defaults()} is used. The node ids belong to the deployment: every process sharing a
- * database must use a distinct worker or datacenter id, otherwise {@code IdStrategy.SNOWFLAKE}
- * keys collide.
+ * Define a bean of this type in a plugin to change the id generator, the snowflake node or the
+ * batch size; without it {@link #defaults()} is used. The node ids belong to the deployment:
+ * every process sharing a database must use a distinct worker or datacenter id, otherwise
+ * {@code IdStrategy.ASSIGN_ID} keys collide.
  *
  * @param workerId     snowflake worker id, 0 to 31
  * @param datacenterId snowflake datacenter id, 0 to 31
  * @param batchSize    rows per batch chunk in {@code batchInsert}
+ * @param idGenerator  generator for {@code IdStrategy.ASSIGN_ID}, or {@code null} to use the
+ *                     built-in snowflake generator with the node ids above
  * @author floyd
  */
-public record OrmOptions(long workerId, long datacenterId, int batchSize) {
+public record OrmOptions(long workerId, long datacenterId, int batchSize, IdGenerator<Long> idGenerator) {
 
     /**
      * Validates the values.
@@ -33,9 +37,20 @@ public record OrmOptions(long workerId, long datacenterId, int batchSize) {
     }
 
     /**
+     * Creates options using the built-in snowflake generator.
+     *
+     * @param workerId     snowflake worker id, 0 to 31
+     * @param datacenterId snowflake datacenter id, 0 to 31
+     * @param batchSize    rows per batch chunk in {@code batchInsert}
+     */
+    public OrmOptions(long workerId, long datacenterId, int batchSize) {
+        this(workerId, datacenterId, batchSize, null);
+    }
+
+    /**
      * Returns the single node defaults used when a plugin does not define an {@code OrmOptions} bean.
      *
-     * @return worker 1, datacenter 1, batch size 500
+     * @return worker 1, datacenter 1, batch size 500, built-in snowflake generator
      */
     public static OrmOptions defaults() {
         return new OrmOptions(1L, 1L, 500);

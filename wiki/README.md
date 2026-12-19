@@ -94,10 +94,10 @@ When adding a page, put the Chinese file at `wiki/<section>/x.md` and the Englis
 
 | 出口 | 来源 | 示例 |
 | --- | --- | --- |
-| 左上角版本标签（`VersionBadge.vue`，经 `vite.define` 注入 `__FLOYD_CORE_VERSION__`） | 仓库根 `pom.xml` 里 `floyd-core` 的版本 | `v1.0.7-SNAPSHOT` |
+| 左上角版本标签（`VersionBadge.vue`，经 `vite.define` 注入 `__FLOYD_CORE_VERSION__`） | 仓库根 `pom.xml` 里 `floyd-core` 的版本 | `v1.0.8-SNAPSHOT` |
 | 正文占位符 `{{version}}` | 仓库里最高的**稳定** tag（纯 `x.y.z`；带后缀的 tag 如 `-SNAPSHOT` 会被跳过） | `1.0.6` |
 
-为什么要分开：徽章反映代码当前在哪个版本（含未发布的快照），而文档里的依赖坐标必须是 JitPack 上真实存在的发布版本——pom 里的 `1.0.7-SNAPSHOT` 在 JitPack 上没有对应 ref，写进依赖就是 404。
+为什么要分开：徽章反映代码当前在哪个版本（含未发布的快照），而文档里的依赖坐标必须是 JitPack 上真实存在的发布版本——pom 里的 `1.0.8-SNAPSHOT` 在 JitPack 上没有对应 ref，写进依赖就是 404。
 
 占位符替换发生在解析 Markdown **之前**，所以围栏代码块里同样生效；写文档时不要再手写版本号。没有 tag 的孤立构建会退回 pom 版本。`wiki-pages.yml` 在 push 到 `main` 时重建，checkout 必须带 `fetch-depth: 0` 才能读到 tag；由于 `github-pages` 环境只允许从分支部署，**发布 Release 后请手动 Run workflow**（`workflow_dispatch`）让它读到新 tag。
 
@@ -105,10 +105,10 @@ Two sources, one place each (`.vitepress/version.ts`):
 
 | Output | Source | Example |
 | --- | --- | --- |
-| Navbar version badge (`VersionBadge.vue`, injected as `__FLOYD_CORE_VERSION__` via `vite.define`) | the `floyd-core` version in the root `pom.xml` | `v1.0.7-SNAPSHOT` |
+| Navbar version badge (`VersionBadge.vue`, injected as `__FLOYD_CORE_VERSION__` via `vite.define`) | the `floyd-core` version in the root `pom.xml` | `v1.0.8-SNAPSHOT` |
 | Markdown placeholder `{{version}}` | the highest **stable** tag (plain `x.y.z`; suffixed tags such as `-SNAPSHOT` are skipped) | `1.0.6` |
 
-They differ on purpose: the badge shows which version the code is at (unreleased snapshots included), while dependency snippets must point at something that actually exists on JitPack — a `1.0.7-SNAPSHOT` from `pom.xml` has no matching ref there and would 404.
+They differ on purpose: the badge shows which version the code is at (unreleased snapshots included), while dependency snippets must point at something that actually exists on JitPack — a `1.0.8-SNAPSHOT` from `pom.xml` has no matching ref there and would 404.
 
 Substitution happens **before** Markdown is parsed, so placeholders also work inside fenced code blocks. Never hardcode the version in a page. An isolated build without tags falls back to the pom version. `wiki-pages.yml` rebuilds on pushes to `main` and has `fetch-depth: 0` to see tags; because the `github-pages` environment only allows deployments from a branch, **run the workflow manually after publishing a release** (`workflow_dispatch`) so it picks up the new tag.
 

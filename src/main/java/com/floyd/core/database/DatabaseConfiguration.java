@@ -4,6 +4,7 @@ import com.floyd.core.FloydPlugin;
 import com.floyd.core.database.orm.OrmOptions;
 import com.floyd.core.database.orm.dialect.SqlDialect;
 import com.floyd.core.database.orm.dialect.SqlDialects;
+import com.floyd.core.database.orm.id.IdGenerator;
 import com.floyd.core.database.orm.id.SnowflakeIdGenerator;
 import com.floyd.core.database.orm.id.UuidIdGenerator;
 import com.floyd.core.database.orm.meta.EntityMetaRegistry;
@@ -37,9 +38,9 @@ import java.util.Map;
  *
  * @author floyd
  */
-public class FloydDatabaseConfiguration {
+public class DatabaseConfiguration {
 
-    private static final Logger logger = ConsoleLoggerFactory.get(FloydDatabaseConfiguration.class);
+    private static final Logger logger = ConsoleLoggerFactory.get(DatabaseConfiguration.class);
 
     /**
      * Exposes the framework {@code database.*} settings. It is a bean only here, so a plugin
@@ -114,8 +115,8 @@ public class FloydDatabaseConfiguration {
     }
 
     /**
-     * ORM session factory. An optional {@link OrmOptions} bean customises the snowflake node and
-     * the batch size; without it {@link OrmOptions#defaults()} is used.
+     * ORM session factory. An optional {@link OrmOptions} bean customises the id generator, the
+     * snowflake node and the batch size; without it {@link OrmOptions#defaults()} is used.
      *
      * @param connectionProvider   the connection provider
      * @param entityMetaRegistry   the metadata registry
@@ -127,8 +128,11 @@ public class FloydDatabaseConfiguration {
                                                EntityMetaRegistry entityMetaRegistry,
                                                ObjectProvider<OrmOptions> optionsProvider) {
         OrmOptions options = optionsProvider.getIfAvailable(OrmOptions::defaults);
+        IdGenerator<Long> idGenerator = options.idGenerator() != null
+                ? options.idGenerator()
+                : new SnowflakeIdGenerator(options.workerId(), options.datacenterId());
         return new SqlSessionFactory(connectionProvider, entityMetaRegistry, new UuidIdGenerator(),
-                new SnowflakeIdGenerator(options.workerId(), options.datacenterId()), options.batchSize());
+                idGenerator, options.batchSize());
     }
 
     /**

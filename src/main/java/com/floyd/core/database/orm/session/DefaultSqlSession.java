@@ -5,6 +5,7 @@ import com.floyd.core.database.orm.dialect.SqlDialect;
 import com.floyd.core.database.orm.exception.OrmException;
 import com.floyd.core.database.orm.id.IdGenerator;
 import com.floyd.core.database.orm.mapper.EntityRowMapper;
+import com.floyd.core.database.orm.mapper.RowMapper;
 import com.floyd.core.database.orm.meta.ColumnMeta;
 import com.floyd.core.database.orm.meta.EntityMeta;
 import com.floyd.core.database.orm.meta.EntityMetaRegistry;
@@ -16,14 +17,17 @@ import com.floyd.core.database.orm.sql.UpdatePlan;
 import com.floyd.core.database.orm.type.TypeHandler;
 import com.floyd.core.logging.ConsoleLoggerFactory;
 import com.floyd.core.logging.Logger;
+import org.intellij.lang.annotations.Language;
 
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
+import java.sql.ResultSetMetaData;
 import java.sql.SQLException;
 import java.sql.Statement;
 import java.util.ArrayList;
 import java.util.IdentityHashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -42,7 +46,7 @@ public final class DefaultSqlSession implements SqlSession {
     private final SqlDialect dialect;
     private final EntityMetaRegistry metaRegistry;
     private final IdGenerator<UUID> uuidIdGenerator;
-    private final IdGenerator<Long> snowflakeIdGenerator;
+    private final IdGenerator<Long> assignIdGenerator;
     private final int batchSize;
 
     private boolean closed;
@@ -60,13 +64,13 @@ public final class DefaultSqlSession implements SqlSession {
                       SqlDialect dialect,
                       EntityMetaRegistry metaRegistry,
                       IdGenerator<UUID> uuidIdGenerator,
-                      IdGenerator<Long> snowflakeIdGenerator,
+                      IdGenerator<Long> assignIdGenerator,
                       int batchSize) {
         this.connection = connection;
         this.dialect = dialect;
         this.metaRegistry = metaRegistry;
         this.uuidIdGenerator = uuidIdGenerator;
-        this.snowflakeIdGenerator = snowflakeIdGenerator;
+        this.assignIdGenerator = assignIdGenerator;
         this.batchSize = batchSize;
     }
 
@@ -457,6 +461,59 @@ public final class DefaultSqlSession implements SqlSession {
     }
 
     @Override
+    public int execute(@Language("SQL") String sql, Object... params) {
+        requireSql(sql);
+        try (PreparedStatement statement = connection.prepareStatement(sql)) {
+            bindParams(statement, params);
+            statement.execute();
+            return Math.max(statement.getUpdateCount(), 0);
+        } catch (SQLException e) {
+            throw failure("execute", new SqlAndParams(sql, params), e);
+        }
+    }
+
+    @Override
+    public <T> List<T> query(@Language("SQL") String sql, RowMapper<T> rowMapper, Object... params) {
+        requireSql(sql);
+        if (rowMapper == null) {
+            throw new IllegalArgumentException("Row mapper must not be null");
+        }
+        try (PreparedStatement statement = connection.prepareStatement(sql)) {
+            bindParams(statement, params);
+            try (ResultSet resultSet = statement.executeQuery()) {
+                List<T> rows = new ArrayList<>();
+                while (resultSet.next()) {
+                    rows.add(rowMapper.map(resultSet));
+                }
+                return rows;
+            }
+        } catch (SQLException e) {
+            throw failure("query", new SqlAndParams(sql, params), e);
+        }
+    }
+
+    @Override
+    public List<Map<String, Object>> queryForList(@Language("SQL") String sql, Object... params) {
+        return query(sql, DefaultSqlSession::mapRow, params);
+    }
+
+    private static Map<String, Object> mapRow(ResultSet resultSet) throws SQLException {
+        ResultSetMetaData metaData = resultSet.getMetaData();
+        int columnCount = metaData.getColumnCount();
+        Map<String, Object> row = new LinkedHashMap<>(columnCount);
+        for (int i = 1; i <= columnCount; i++) {
+            row.put(metaData.getColumnLabel(i), resultSet.getObject(i));
+        }
+        return row;
+    }
+
+    private static void requireSql(String sql) {
+        if (sql == null || sql.isBlank()) {
+            throw new IllegalArgumentException("SQL must not be blank");
+        }
+    }
+
+    @Override
     public <T> T upsert(T entity) {
         EntityMeta<T> meta = metaOf(entity);
         assignId(meta, entity);
@@ -560,7 +617,7 @@ public final class DefaultSqlSession implements SqlSession {
         }
         switch (meta.idStrategy()) {
             case UUID -> meta.setId(entity, uuidIdGenerator.nextId());
-            case SNOWFLAKE -> meta.setId(entity, snowflakeIdGenerator.nextId());
+            case ASSIGN_ID -> meta.setId(entity, assignIdGenerator.nextId());
             case INPUT -> throw new OrmException("Entity " + meta.type().getName()
                     + " requires a primary key value before insert (IdStrategy.INPUT)");
             default -> {
@@ -623,6 +680,9 @@ public final class DefaultSqlSession implements SqlSession {
     }
 
     private void bindParams(PreparedStatement statement, Object[] params) throws SQLException {
+        if (params == null) {
+            return;
+        }
         for (int i = 0; i < params.length; i++) {
             statement.setObject(i + 1, params[i]);
         }

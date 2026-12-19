@@ -4,9 +4,12 @@ import com.floyd.core.BaseTest;
 import com.floyd.core.FloydPlugin;
 import com.floyd.core.database.orm.OrmOptions;
 import com.floyd.core.database.orm.dialect.SqlDialect;
+import com.floyd.core.database.orm.id.IdGenerator;
 import com.floyd.core.database.orm.meta.EntityMetaRegistry;
+import com.floyd.core.database.orm.session.SqlSession;
 import com.floyd.core.database.orm.session.SqlSessionFactory;
 import com.floyd.core.database.orm.session.TransactionTemplate;
+import com.floyd.core.database.orm.support.TestEntities;
 import com.floyd.core.database.orm.type.TypeHandlerRegistry;
 import com.floyd.core.settings.PluginSettingsManager;
 import org.junit.jupiter.api.Test;
@@ -17,6 +20,7 @@ import org.springframework.context.annotation.Bean;
 
 import java.nio.file.Path;
 import java.util.Map;
+import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -28,18 +32,18 @@ import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.when;
 
 /**
- * Tests the JDBC parameter parsing and the bean wiring of {@link FloydDatabaseConfiguration}.
+ * Tests the JDBC parameter parsing and the bean wiring of {@link DatabaseConfiguration}.
  *
  * @author floyd
  */
-public class FloydDatabaseConfigurationTest extends BaseTest {
+public class DatabaseConfigurationTest extends BaseTest {
 
     @TempDir
     Path tempDir;
 
     @Test
     public void testParseProperties() {
-        Map<String, String> properties = FloydDatabaseConfiguration.parseProperties(
+        Map<String, String> properties = DatabaseConfiguration.parseProperties(
                 "useSSL=false&allowPublicKeyRetrieval=true");
 
         assertEquals(2, properties.size());
@@ -49,7 +53,7 @@ public class FloydDatabaseConfigurationTest extends BaseTest {
 
     @Test
     public void testParsePropertiesKeepsValueWithEquals() {
-        Map<String, String> properties = FloydDatabaseConfiguration.parseProperties("a=b=c");
+        Map<String, String> properties = DatabaseConfiguration.parseProperties("a=b=c");
 
         assertEquals(1, properties.size());
         assertEquals("b=c", properties.get("a"));
@@ -57,7 +61,7 @@ public class FloydDatabaseConfigurationTest extends BaseTest {
 
     @Test
     public void testParsePropertiesIgnoresBlankSegmentsAndKeys() {
-        Map<String, String> properties = FloydDatabaseConfiguration.parseProperties(" &&x=1& =2&novalue&");
+        Map<String, String> properties = DatabaseConfiguration.parseProperties(" &&x=1& =2&novalue&");
 
         assertEquals(1, properties.size());
         assertEquals("1", properties.get("x"));
@@ -65,16 +69,16 @@ public class FloydDatabaseConfigurationTest extends BaseTest {
 
     @Test
     public void testParsePropertiesNullAndEmpty() {
-        assertTrue(FloydDatabaseConfiguration.parseProperties(null).isEmpty());
-        assertTrue(FloydDatabaseConfiguration.parseProperties("   ").isEmpty());
+        assertTrue(DatabaseConfiguration.parseProperties(null).isEmpty());
+        assertTrue(DatabaseConfiguration.parseProperties("   ").isEmpty());
     }
 
     @Test
     public void testConfigurationIsNotAComponent() {
         // 位于被所有插件扫描的 com.floyd.core 下，加注解会让未启用的插件也激活数据库
-        assertFalse(FloydDatabaseConfiguration.class
+        assertFalse(DatabaseConfiguration.class
                 .isAnnotationPresent(org.springframework.stereotype.Component.class));
-        assertFalse(FloydDatabaseConfiguration.class
+        assertFalse(DatabaseConfiguration.class
                 .isAnnotationPresent(org.springframework.context.annotation.Configuration.class));
     }
 
@@ -98,6 +102,22 @@ public class FloydDatabaseConfigurationTest extends BaseTest {
                 assertEquals(10, context.getBean(SqlSessionFactory.class).batchSize()), CustomOptionsConfig.class);
     }
 
+    @Test
+    public void testOrmOptionsCustomIdGeneratorIsUsedForAssignedIds() {
+        runContext(context -> {
+            SqlSessionFactory factory = context.getBean(SqlSessionFactory.class);
+            try (SqlSession session = factory.openSession()) {
+                session.execute("CREATE TABLE player_home (id INTEGER PRIMARY KEY, owner TEXT, world TEXT)");
+                TestEntities.Home home = new TestEntities.Home();
+                home.setOwner(UUID.randomUUID());
+                home.setWorld("world");
+                session.insert(home);
+
+                assertEquals(123456789L, home.getId());
+            }
+        }, CustomIdGeneratorConfig.class);
+    }
+
     private void runContext(java.util.function.Consumer<AnnotationConfigApplicationContext> asserts,
                             Class<?>... extraConfigs) {
         PluginSettingsManager settings = mockSettings();
@@ -107,7 +127,7 @@ public class FloydDatabaseConfigurationTest extends BaseTest {
             mocked.when(FloydPlugin::instance).thenReturn(plugin);
             try (AnnotationConfigApplicationContext context = new AnnotationConfigApplicationContext()) {
                 context.registerBean(PluginSettingsManager.class, () -> settings);
-                context.register(FloydDatabaseConfiguration.class);
+                context.register(DatabaseConfiguration.class);
                 if (extraConfigs.length > 0) {
                     context.register(extraConfigs);
                 }
@@ -135,6 +155,15 @@ public class FloydDatabaseConfigurationTest extends BaseTest {
         @Bean
         OrmOptions ormOptions() {
             return new OrmOptions(2L, 3L, 10);
+        }
+    }
+
+    static class CustomIdGeneratorConfig {
+
+        @Bean
+        OrmOptions ormOptions() {
+            IdGenerator<Long> idGenerator = () -> 123456789L;
+            return new OrmOptions(2L, 3L, 10, idGenerator);
         }
     }
 }

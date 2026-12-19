@@ -1,0 +1,188 @@
+# SQL Builders
+
+`Create` / `Select` / `Insert` / `Update` / `Delete` / `Show` / `Alter` are lightweight SQL builders: they describe columns with `Field` objects and generate and execute SQL directly. Each statement takes its own connection and auto-commits — builders alone do not span statements; for transactions use [the ORM's `TransactionTemplate`](/en/modules/database/orm#transactions).
+
+## Field Types
+
+Builders describe columns with `Field` objects rather than raw strings. Each field exposes two type names:
+
+- `getSqlTypeStr()`: the DDL type for the current dialect
+- `getUnifyTypeStr()`: a dialect-neutral name (`STRING` / `INTEGER` / `LONG` / `FLOAT` / `BOOLEAN` / `TIMESTAMP`) used by CSV backup
+
+| Field class | Java type | Unified type |
+| --- | --- | --- |
+| `FieldString` | `String` | `STRING` |
+| `FieldInteger` | `Integer` | `INTEGER` |
+| `FieldLong` | `Long` | `LONG` |
+| `FieldFloat` | `Float` | `FLOAT` |
+| `FieldBoolean` | `Boolean` | `BOOLEAN` |
+| `FieldTimestamp` | `java.sql.Timestamp` | `TIMESTAMP` |
+
+A field is either a column definition (name only) or a value carrier (name + value):
+
+```java
+// Column definition: DDL, queries
+FieldLong id = new FieldLong("id");
+
+// Value carrier: INSERT / UPDATE
+FieldString name = new FieldString("name", "Steve");
+```
+
+## Creating Tables
+
+```java
+Create.create()
+        .table("player_backpack")
+        .column(Column.of(new FieldLong("id")).primary().serial())
+        .column(Column.of(new FieldString("player_uuid")).notNull().unique())
+        .column(Column.of(new FieldInteger("level")).notNull().defaultSqlVal("1"))
+        .column(Column.of(new FieldLong("backpack_id"))
+                .foreign("backpack", new FieldLong("id")))
+        .execute();
+```
+
+`Column` modifiers:
+
+| Method | Generated fragment |
+| --- | --- |
+| `primary()` | `PRIMARY KEY` |
+| `serial()` | `AUTOINCREMENT` (SQLite) / `AUTO_INCREMENT` (MySQL) / `SERIAL` (PG) |
+| `notNull()` | `NOT NULL` |
+| `unique()` | `UNIQUE` |
+| `unique(Field<?>...)` | Composite key `UNIQUE (a, b)` |
+| `defaultSqlVal("1")` | `DEFAULT 1` (raw SQL — mind injection) |
+| `foreign(table, column)` | `REFERENCES table(col) ON DELETE CASCADE` |
+
+`CREATE TABLE` always includes `IF NOT EXISTS`, so it is safe to repeat.
+
+`Create.create()` / `Column.of(field)` resolve the dialect from `DatabaseManager.instance`. Outside a Bukkit runtime (CLI tools, tests, demos) use the explicit-dialect overloads and own the connection yourself:
+
+```java
+Create backpack = Create.create(DatabaseType.SQLITE).table("player_backpack");
+backpack.column(new FieldInteger("id")).primary().serial();   // column(Field) renders for this statement's dialect
+backpack.column(new FieldString("player_uuid")).notNull();
+
+try (Connection connection = provider.getConnection()) {
+    backpack.execute(connection);   // runs the DDL, the caller keeps ownership of the connection
+}
+System.out.println(backpack.getSql());
+```
+
+`Create.create(DatabaseType)`, `Column.of(Field, DatabaseType)` and `Field#getSqlTypeStr(DatabaseType)` for the built-in fields never read the singleton, so they work without `DatabaseManager`. The default implementation of `Field#getSqlTypeStr(DatabaseType)` falls back to `getSqlTypeStr()`, which a custom `Field` subclass usually implements by reading `DatabaseManager.instance`, so **a custom field must override that overload** or the explicit-dialect path still throws a `NullPointerException`.
+
+## Querying
+
+```java
+List<Map<String, Field<?>>> rows = Select
+        .select(new FieldLong("id"), new FieldString("player_uuid"), new FieldInteger("level"))
+        .from("player_backpack")
+        .where("player_uuid = ?", uuid)
+        .ascend("id")
+        .execute();
+
+for (Map<String, Field<?>> row : rows) {
+    long id = (Long) row.get("id").getValue();
+    String owner = (String) row.get("player_uuid").getValue();
+}
+```
+
+| Method | Description |
+| --- | --- |
+| `select(Field<?>...)` | Columns to read; without arguments it emits `SELECT *`, but result parsing needs column definitions — pass them explicitly |
+| `from(String)` | Table name |
+| `where(String, Object...)` | Condition plus bound parameters (`?` handled by `PreparedStatement`) |
+| `where(String)` | Condition without parameters |
+| `ascend(String)` / `descend(String)` | Ordering, combinable |
+| `execute()` | Returns `List<Map<String, Field<?>>>` keyed by column name |
+
+::: warning Results are parsed by the given column definitions
+`execute()` uses the `Field` instances you pass to decide how to read each column (`getString` / `getInt` / ...). Columns that do not exist cause a `SQLException`.
+:::
+
+## Inserting
+
+```java
+Map<String, Field<?>> inserted = Insert.insert()
+        .into("player_backpack")
+        .values(new FieldString("player_uuid", uuid),
+                new FieldInteger("level", 1))
+        .returning(new FieldLong("id"))
+        .execute();
+
+long newId = (Long) inserted.get("id").getValue();
+```
+
+| Method | Description |
+| --- | --- |
+| `values(Field<?>...)` | Column names plus values (from `Field#getValue()`) |
+| `returning(Field<?>...)` | Columns to return |
+| `onConflict(String...)` | Conflict target columns |
+| `doNothing()` | Ignore conflicts (PG/SQLite `ON CONFLICT DO NOTHING`, MySQL `INSERT IGNORE`) |
+| `doUpdate()` | Update on conflict (PG/SQLite `ON CONFLICT ... DO UPDATE SET`, MySQL `ON DUPLICATE KEY UPDATE`) |
+
+Dialect handling is internal:
+
+- PG / SQLite use `RETURNING` in a single round trip;
+- MySQL has no `RETURNING`, so it uses `LAST_INSERT_ID()` and re-queries with `id = ?`.
+
+::: warning MySQL requires an `id` primary key
+The MySQL path hardcodes `where("id = ?", id)`, so `returning(...)` on MySQL assumes the primary key column is named `id`.
+:::
+
+## Updating and Deleting
+
+```java
+int affected = Update.update("player_backpack")
+        .set(new FieldInteger("level", 5))
+        .where("player_uuid = ?", uuid)
+        .execute();
+
+int deleted = Delete.delete()
+        .from("player_backpack")
+        .where("level < ?", 1)
+        .execute();
+```
+
+Both return the affected row count. `Update` binds `SET` values first, then `WHERE` values.
+
+## Schema Inspection and Changes
+
+```java
+// Table list
+List<String> tables = Show.show().tables().execute();
+
+// Column info: name → field definition (type mapped back from the dialect)
+Map<String, Field<?>> columns = Show.show().columns().from("player_backpack").execute();
+
+// Add / drop a column (idempotent)
+Alter.alter().table("player_backpack")
+        .add().column(Column.of(new FieldTimestamp("updated_at"))).execute();
+
+Alter.alter().table("player_backpack")
+        .drop().column(new FieldTimestamp("updated_at")).execute();
+```
+
+`Add` / `Drop` inspect the current columns first, so they are safe to call during startup as a lightweight migration.
+
+## CSV Backup
+
+```java
+// Export: header row of column names, second row of unified types, then data
+Backup.exportCsv("player_backpack", new File(dataDir, "backpack.csv"), "id");
+
+// Import: rebuilds fields from the type row, skipping conflicts (onConflict + doNothing)
+Backup.importCsv("player_backpack", new File(dataDir, "backpack.csv"), "id");
+```
+
+Export uses `getUnifyTypeStr()`, so CSV files can move across databases (PG → SQLite, etc.).
+
+## Caveats
+
+| Topic | Detail |
+| --- | --- |
+| Transactions | Each builder acquires its own auto-commit connection; the **builders alone do not span statements**. Use [the ORM's `TransactionTemplate`](/en/modules/database/orm#transactions) (or manage a connection and `setAutoCommit(false)` yourself) |
+| SQL injection | `where` parameters are bound; `defaultSqlVal`, table and column names are concatenated — never pass external input |
+| Leaks | Builders use try-with-resources, but `Select#execute` does not close the `ResultSet` explicitly (it closes with the connection) |
+| Threading | All JDBC calls are **blocking**. Large queries on the main thread will lag the server — use an async scheduler |
+| Dialect | Every builder reads `DatabaseManager.instance.getType()` on entry; an uninitialized instance throws NPE |
+

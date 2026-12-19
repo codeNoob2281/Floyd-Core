@@ -90,7 +90,7 @@ public void clear(Player player) { }
 
 ## ORM Annotations
 
-For the `com.floyd.core.database.orm` PO ↔ table mapping, see [Database · ORM mapping and CRUD](/en/modules/database#orm-mapping-and-crud).
+For the `com.floyd.core.database.orm` PO ↔ table mapping, see [Database · Annotation Configuration](/en/modules/database/annotations) for the full description of every attribute.
 
 ### @Table
 
@@ -110,7 +110,7 @@ Marks the primary key field; exactly one per entity.
 | --- | --- | --- | --- |
 | `strategy` | `IdStrategy` | `AUTO` | Key generation strategy |
 
-- `IdStrategy`: `AUTO` (database generated) / `INPUT` (caller assigned) / `UUID` / `SNOWFLAKE`
+- `IdStrategy`: `AUTO` (database generated) / `INPUT` (caller assigned) / `UUID` / `ASSIGN_ID`
 - Target: `FIELD`
 
 ### @Column

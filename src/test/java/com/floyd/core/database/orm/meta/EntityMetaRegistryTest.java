@@ -71,7 +71,7 @@ public class EntityMetaRegistryTest {
     public void testRequire_KeepsAssignedIdsInsertable() {
         EntityMeta<SnowflakeRow> snowflake = registry.require(SnowflakeRow.class);
         assertTrue(snowflake.insertColumns().stream().anyMatch(column -> column.property().equals("id")));
-        assertEquals(IdStrategy.SNOWFLAKE, snowflake.idStrategy());
+        assertEquals(IdStrategy.ASSIGN_ID, snowflake.idStrategy());
 
         EntityMeta<UuidRow> uuid = registry.require(UuidRow.class);
         assertTrue(uuid.insertColumns().stream().anyMatch(column -> column.property().equals("id")));
@@ -129,7 +129,7 @@ public class EntityMetaRegistryTest {
     }
 
     @Test
-    public void testRequire_RejectsSnowflakeStrategyOnNonLongField() {
+    public void testRequire_RejectsAssignIdStrategyOnNonLongField() {
         assertThrows(EntityMappingException.class, () -> registry.require(BadSnowflakeId.class));
     }
 
@@ -236,7 +236,7 @@ public class EntityMetaRegistryTest {
     @Table("snowflake_row")
     public static class SnowflakeRow {
 
-        @Id(strategy = IdStrategy.SNOWFLAKE)
+        @Id(strategy = IdStrategy.ASSIGN_ID)
         private Long id;
         private String name;
     }
@@ -311,7 +311,7 @@ public class EntityMetaRegistryTest {
     @Table("bad_snowflake_id")
     public static class BadSnowflakeId {
 
-        @Id(strategy = IdStrategy.SNOWFLAKE)
+        @Id(strategy = IdStrategy.ASSIGN_ID)
         private Integer id;
     }
 

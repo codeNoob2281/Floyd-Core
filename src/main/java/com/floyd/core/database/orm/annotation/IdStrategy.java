@@ -1,5 +1,7 @@
 package com.floyd.core.database.orm.annotation;
 
+import com.floyd.core.database.orm.id.IdGenerator;
+
 /**
  * Primary key generation strategy.
  *
@@ -24,7 +26,9 @@ public enum IdStrategy {
     UUID,
 
     /**
-     * A snowflake {@code Long} is assigned when the field is still {@code null}.
+     * An id is assigned when the field is still {@code null}. The default is the built-in
+     * snowflake generator, which produces a {@code Long}; a custom {@link IdGenerator} can be
+     * configured globally through {@link com.floyd.core.database.orm.OrmOptions#idGenerator()}.
      */
-    SNOWFLAKE
+    ASSIGN_ID
 }

@@ -36,6 +36,7 @@ public class TypeHandlerRegistryTest {
         assertTrue(registry.supports(Instant.class));
         assertTrue(registry.supports(LocalDateTime.class));
         assertTrue(registry.supports(LocalDate.class));
+        assertTrue(registry.supports(java.util.Date.class));
     }
 
     @Test
