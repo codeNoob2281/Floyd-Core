@@ -72,7 +72,7 @@ public class FloydBackpackPlugin extends FloydPlugin {
 
 要点：
 
-1. **`@EnableDatabase` 是数据库开关**。标在主类后，`FloydPlugin` 会注册 `FloydDatabaseConfiguration`，创建 `DatabaseManager` 与整套 ORM Bean（`TypeHandlerRegistry` / `EntityMetaRegistry` / `SqlDialect` / `SqlSessionFactory` / `TransactionTemplate`），并从 `database.*` 读取连接配置。详见[数据库 · ORM 映射与读写](/modules/database/orm)与[数据库 · 自动装配](/modules/database/connection)。
+1. **`@EnableDatabase` 是数据库开关**。标在主类后，`FloydPlugin` 会注册 `DatabaseConfiguration`，创建 `DatabaseManager` 与整套 ORM Bean（`TypeHandlerRegistry` / `EntityMetaRegistry` / `SqlDialect` / `SqlSessionFactory` / `TransactionTemplate`），并从 `database.*` 读取连接配置。详见[数据库 · ORM 映射与读写](/modules/database/orm)与[数据库 · 自动装配](/modules/database/connection)。
 2. **两个包都要扫描**：`com.floyd.backpack` 是自己的 Bean，`com.floyd.core` 是框架 Bean，缺一不可。
 3. `cleanup()` 在容器关闭前执行，因此还能安全地 `getBean` 并写库。
 4. 自定义横幅由 `getBanner()` 返回 ASCII Art，框架按行输出。

@@ -72,7 +72,7 @@ public class FloydBackpackPlugin extends FloydPlugin {
 
 Takeaways:
 
-1. **`@EnableDatabase` is the database switch.** With it on the main class, `FloydPlugin` registers `FloydDatabaseConfiguration`, which creates `DatabaseManager` and the whole ORM chain (`TypeHandlerRegistry` / `EntityMetaRegistry` / `SqlDialect` / `SqlSessionFactory` / `TransactionTemplate`) and reads the `database.*` connection settings. See [Database · ORM mapping and CRUD](/en/modules/database/orm) and [Database · auto-configuration](/en/modules/database/connection).
+1. **`@EnableDatabase` is the database switch.** With it on the main class, `FloydPlugin` registers `DatabaseConfiguration`, which creates `DatabaseManager` and the whole ORM chain (`TypeHandlerRegistry` / `EntityMetaRegistry` / `SqlDialect` / `SqlSessionFactory` / `TransactionTemplate`) and reads the `database.*` connection settings. See [Database · ORM mapping and CRUD](/en/modules/database/orm) and [Database · auto-configuration](/en/modules/database/connection).
 2. **Both packages are scanned.** `com.floyd.backpack` holds the plugin beans, `com.floyd.core` the framework beans — omitting either breaks wiring.
 3. `cleanup()` runs before the context closes, so `getBean` and data flushing are still safe.
 4. The ASCII banner comes from overriding `getBanner()`; the framework logs it line by line.

@@ -46,7 +46,7 @@ public final class DefaultSqlSession implements SqlSession {
     private final SqlDialect dialect;
     private final EntityMetaRegistry metaRegistry;
     private final IdGenerator<UUID> uuidIdGenerator;
-    private final IdGenerator<Long> snowflakeIdGenerator;
+    private final IdGenerator<Long> assignIdGenerator;
     private final int batchSize;
 
     private boolean closed;
@@ -64,13 +64,13 @@ public final class DefaultSqlSession implements SqlSession {
                       SqlDialect dialect,
                       EntityMetaRegistry metaRegistry,
                       IdGenerator<UUID> uuidIdGenerator,
-                      IdGenerator<Long> snowflakeIdGenerator,
+                      IdGenerator<Long> assignIdGenerator,
                       int batchSize) {
         this.connection = connection;
         this.dialect = dialect;
         this.metaRegistry = metaRegistry;
         this.uuidIdGenerator = uuidIdGenerator;
-        this.snowflakeIdGenerator = snowflakeIdGenerator;
+        this.assignIdGenerator = assignIdGenerator;
         this.batchSize = batchSize;
     }
 
@@ -616,7 +616,7 @@ public final class DefaultSqlSession implements SqlSession {
         }
         switch (meta.idStrategy()) {
             case UUID -> meta.setId(entity, uuidIdGenerator.nextId());
-            case SNOWFLAKE -> meta.setId(entity, snowflakeIdGenerator.nextId());
+            case ASSIGN_ID -> meta.setId(entity, assignIdGenerator.nextId());
             case INPUT -> throw new OrmException("Entity " + meta.type().getName()
                     + " requires a primary key value before insert (IdStrategy.INPUT)");
             default -> {

@@ -89,7 +89,7 @@ DatabaseManager.instance.close();
 public class MyPlugin extends FloydPlugin { ... }
 ```
 
-`FloydPlugin` 检测到该注解后会注册 `FloydDatabaseConfiguration`，它读取框架自带的 `database.*` 配置创建 `DatabaseManager`，并直接声明 `TypeHandlerRegistry`、`EntityMetaRegistry`、`SqlDialect`、`SqlSessionFactory`、`TransactionTemplate` 这几个 ORM Bean —— 全部集中在这一个配置类里。
+`FloydPlugin` 检测到该注解后会注册 `DatabaseConfiguration`，它读取框架自带的 `database.*` 配置创建 `DatabaseManager`，并直接声明 `TypeHandlerRegistry`、`EntityMetaRegistry`、`SqlDialect`、`SqlSessionFactory`、`TransactionTemplate` 这几个 ORM Bean —— 全部集中在这一个配置类里。
 
 `database.*` 配置项（框架 `DatabaseSettings` 提供，**仅启用 `@EnableDatabase` 时**才注册，未启用的插件不会生成这些键）：
 
@@ -113,6 +113,6 @@ public class MyPlugin extends FloydPlugin { ... }
 
 插件只需 `@Autowired SqlSessionFactory` / `TransactionTemplate` 即可；任一装配项都可用**同名 Bean** 覆盖。
 
-可调项：定义一个 `OrmOptions` Bean（`workerId` / `datacenterId` / `batchSize`）覆盖雪花节点与批大小，不定义则用 `OrmOptions.defaults()`（1/1/500）。覆盖任一装配项用**同名 Bean** 声明即可。
+可调项：定义一个 `OrmOptions` Bean（`workerId` / `datacenterId` / `batchSize` / `idGenerator`）覆盖雪花节点、批大小与 `ASSIGN_ID` 的全局 id 生成器，不定义则用 `OrmOptions.defaults()`（1/1/500，默认雪花生成器）。覆盖任一装配项用**同名 Bean** 声明即可。
 
-实现细节：`FloydDatabaseConfiguration` 有意不加 `@Configuration`（它位于被所有插件扫描的 `com.floyd.core` 下，加了注解会导致未启用的插件也建连接池），而由 `FloydPlugin` 在检测到 `@EnableDatabase` 时显式注册为 lite 配置；由于「被注册」本身就等价于「数据库已启用」，ORM Bean 直接作为它的 `@Bean` 声明即可，无需额外的条件判断或 `BeanDefinitionRegistryPostProcessor`。`DatabaseSettings` 同样由它声明为 Bean（不是 `@Component`），未启用的插件不会生成 `database.*` 配置项。
+实现细节：`DatabaseConfiguration` 有意不加 `@Configuration`（它位于被所有插件扫描的 `com.floyd.core` 下，加了注解会导致未启用的插件也建连接池），而由 `FloydPlugin` 在检测到 `@EnableDatabase` 时显式注册为 lite 配置；由于「被注册」本身就等价于「数据库已启用」，ORM Bean 直接作为它的 `@Bean` 声明即可，无需额外的条件判断或 `BeanDefinitionRegistryPostProcessor`。`DatabaseSettings` 同样由它声明为 Bean（不是 `@Component`），未启用的插件不会生成 `database.*` 配置项。

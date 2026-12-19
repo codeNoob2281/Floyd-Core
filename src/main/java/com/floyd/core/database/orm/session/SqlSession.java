@@ -150,7 +150,7 @@ public interface SqlSession extends AutoCloseable {
      * while a value is converted, rolls the whole batch back.
      * <p>
      * Auto generated keys are not read back in batch mode; assign the key beforehand with
-     * {@code IdStrategy.UUID} or {@code IdStrategy.SNOWFLAKE} when the key is needed afterwards.
+     * {@code IdStrategy.UUID} or {@code IdStrategy.ASSIGN_ID} when the key is needed afterwards.
      *
      * @param entities the entities, all of the same type
      * @param <T>      the entity type

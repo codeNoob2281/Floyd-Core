@@ -20,9 +20,9 @@ transactions.run(session -> {
 });
 ```
 
-`SqlSession` 非线程安全，必须用完即关，优先通过 `TransactionTemplate` 使用。另一个构造器 `SqlSessionFactory(provider, workerId, datacenterId)` 用于指定雪花节点；批大小默认 500，可用 5 参构造器或 `OrmOptions` 覆盖。
+`SqlSession` 非线程安全，必须用完即关，优先通过 `TransactionTemplate` 使用。另一个构造器 `SqlSessionFactory(provider, workerId, datacenterId)` 用于指定雪花节点；批大小默认 500，可用 5 参构造器或 `OrmOptions` 覆盖（`OrmOptions` 还可用 `idGenerator` 全局替换 `ASSIGN_ID` 的生成器）。
 
-### 实体映射
+## 实体映射
 
 ```java
 // 必填，允许 schema.table
@@ -56,24 +56,41 @@ public class PlayerBackpack {
 - `@Column(insertable = false)` / `updatable = false` 可让某列不参与 `INSERT` / `UPDATE`。
 - `@Convert(MyConverter.class)` 用 `ValueConverter` 把任意类型转成可入库的值（如 `List<ItemStack>` 存 JSON），转换器需公共无参构造器。
 
-### 主键策略（`IdStrategy`）
+## 主键策略（`IdStrategy`）
 
 | 策略 | 说明 |
 | --- | --- |
 | `AUTO` | 数据库自增；字段为 `Long` / `Integer`，插入后回读 |
 | `INPUT` | 调用方赋值，不生成 |
 | `UUID` | 字段为 `null` 时生成随机 `UUID` |
-| `SNOWFLAKE` | 字段为 `null` 时生成雪花 `Long`；多实例共享库需不同 worker/datacenter id |
+| `ASSIGN_ID` | 字段为 `null` 时分配 id：默认由内置雪花生成器生成 `Long`，可经 `OrmOptions#idGenerator` 全局自定义 |
 
 `AUTO` 主键的实体不能用 `upsert`（需要已赋值的键）。
 
-### 内置字段类型
+`ASSIGN_ID` 默认使用内置的 `SnowflakeIdGenerator`（节点由 `OrmOptions` 的 `workerId` / `datacenterId` 决定）；在 `OrmOptions` Bean 上设置 `idGenerator` 可传入自定义的 `IdGenerator<Long>`，对该插件所有 `ASSIGN_ID` 实体全局生效。
+
+### 自定义 id 生成器使用示例
+
+下面的 `OrmOptions` Bean 把 `ASSIGN_ID` 的生成器换成自定义的 `IdGenerator<Long>`，对插件里所有 `ASSIGN_ID` 实体全局生效：
+
+```java
+@Bean
+OrmOptions ormOptions() {
+    AtomicLong sequence = new AtomicLong(1000L);
+    IdGenerator<Long> idGenerator = sequence::incrementAndGet;
+    return new OrmOptions(1L, 1L, 500, idGenerator);
+}
+```
+
+也可以传入自己实现的 `IdGenerator<Long>` 类；`nextId()` 的返回值会写进实体主键（字段类型需为 `Long` / `long`）。
+
+## 内置字段类型
 
 `TypeHandlerRegistry` 默认注册：`String`、`Integer`、`Long`、`Double`、`Float`、`Boolean`、`BigDecimal`、`UUID`、`byte[]`、`Instant`、`LocalDateTime`、`LocalDate`、`java.util.Date`，以及枚举（`@Enumerated`）。基本类型自动装箱匹配；其他类型用 `@Convert` 或注册自定义 `TypeHandler`。
 
 `java.util.Date` 按 JDBC `TIMESTAMP`（毫秒精度）映射：写入与条件参数都转成 `java.sql.Timestamp`，读取兼容驱动返回的 `Timestamp` / `java.sql.Date` / `LocalDateTime` / `Instant` / 数字 / 字符串。该支持用于兼容遗留实体，新实体优先使用 `Instant` / `LocalDateTime` / `LocalDate`。
 
-### CRUD（`SqlSession`）
+## CRUD（`SqlSession`）
 
 | 方法 | 说明 |
 | --- | --- |
@@ -89,7 +106,7 @@ public class PlayerBackpack {
 | `deleteById(type, id)` / `delete(type, condition)` | 删除；`delete` 空条件直接拒绝 |
 | `batchInsert(list)` | 单语句分批插入，自动开启事务，任一失败整体回滚 |
 
-### 直接执行 SQL
+## 直接执行 SQL
 
 需要绕过实体映射时，`SqlSession` 可以直接执行 SQL（仍走同一个连接与事务）：
 
@@ -112,7 +129,7 @@ List<String> names = session.query(
 
 参数用 `?` 占位并按位置 `setObject` 绑定；SQL 原样执行，不经过 `Condition` 的防全表删等保护。
 
-### 条件与排序
+## 条件与排序
 
 条件用方法引用表达列，参数经类型处理器绑定，避免手写列名与注入：
 
@@ -128,7 +145,7 @@ List<PlayerBackpack> rows = session.selectList(PlayerBackpack.class, condition,
 
 支持 `eq / ne / gt / ge / lt / le / like / isNull / isNotNull / between / in / notIn / and / or / raw`。空条件、空 `notIn` 会被拒绝（避免退化成恒真导致全表删除）。`Sort` 支持 `asc` / `desc` 与 `thenAsc` / `thenDesc`。
 
-### 事务
+## 事务
 
 `TransactionTemplate.execute/run` 按线程绑定一个 `SqlSession` 与连接：正常返回提交，抛异常回滚；嵌套调用复用外层事务、仅创建 savepoint，内层失败只回滚到该 savepoint。也可在非自动提交会话上手动 `session.commit()` / `rollback()`。乐观锁的版本回写会在事务提交成功后才落到实体。
 

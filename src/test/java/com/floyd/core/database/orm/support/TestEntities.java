@@ -88,7 +88,7 @@ public final class TestEntities {
     @Table("player_home")
     public static class Home {
 
-        @Id(strategy = IdStrategy.SNOWFLAKE)
+        @Id(strategy = IdStrategy.ASSIGN_ID)
         private Long id;
         private UUID owner;
         private String world;

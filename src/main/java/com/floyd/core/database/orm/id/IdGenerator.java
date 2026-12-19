@@ -1,7 +1,7 @@
 package com.floyd.core.database.orm.id;
 
 /**
- * Produces primary key values for {@code IdStrategy.UUID} and {@code IdStrategy.SNOWFLAKE}.
+ * Produces primary key values for {@code IdStrategy.UUID} and {@code IdStrategy.ASSIGN_ID}.
  *
  * @param <T> the id type
  * @author floyd

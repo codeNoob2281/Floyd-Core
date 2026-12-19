@@ -110,7 +110,7 @@ Marks the primary key field; exactly one per entity.
 | --- | --- | --- | --- |
 | `strategy` | `IdStrategy` | `AUTO` | Key generation strategy |
 
-- `IdStrategy`: `AUTO` (database generated) / `INPUT` (caller assigned) / `UUID` / `SNOWFLAKE`
+- `IdStrategy`: `AUTO` (database generated) / `INPUT` (caller assigned) / `UUID` / `ASSIGN_ID`
 - Target: `FIELD`
 
 ### @Column

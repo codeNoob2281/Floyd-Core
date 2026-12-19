@@ -150,7 +150,7 @@ public final class SqlGenerator {
         if (meta.idColumn().isDatabaseGenerated()) {
             throw new OrmException("Entity " + meta.type().getName()
                     + " uses an auto generated primary key, upsert needs an assigned key"
-                    + " (IdStrategy.INPUT, UUID or SNOWFLAKE)");
+                    + " (IdStrategy.INPUT, UUID or ASSIGN_ID)");
         }
         if (meta.isVersioned()) {
             throw new OrmException("Entity " + meta.type().getName()
@@ -258,4 +258,3 @@ public final class SqlGenerator {
         return sql + " WHERE " + where.sql();
     }
 }
-

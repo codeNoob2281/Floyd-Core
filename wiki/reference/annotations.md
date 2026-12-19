@@ -110,7 +110,7 @@ public void clear(Player player) { }
 | --- | --- | --- | --- |
 | `strategy` | `IdStrategy` | `AUTO` | 主键生成策略 |
 
-- `IdStrategy`：`AUTO`（数据库自增）/ `INPUT`（调用方赋值）/ `UUID` / `SNOWFLAKE`
+- `IdStrategy`：`AUTO`（数据库自增）/ `INPUT`（调用方赋值）/ `UUID` / `ASSIGN_ID`
 - 目标：`FIELD`
 
 ### @Column

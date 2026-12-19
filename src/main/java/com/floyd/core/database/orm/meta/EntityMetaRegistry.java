@@ -200,7 +200,7 @@ public class EntityMetaRegistry {
             case AUTO -> fieldType == Long.class || fieldType == long.class
                     || fieldType == Integer.class || fieldType == int.class;
             case UUID -> fieldType == UUID.class;
-            case SNOWFLAKE -> fieldType == Long.class || fieldType == long.class;
+            case ASSIGN_ID -> fieldType == Long.class || fieldType == long.class;
             case INPUT -> true;
         };
         if (!valid) {

@@ -8,14 +8,14 @@ ORM 分期计划。P0–P5 已完成，本轮补齐「部分更新 + 冲突忽�
 - 类型处理器（字符串/数值/布尔/时间/UUID/字节/枚举/自定义转换），保留 SQL `NULL` 语义
 - 方法引用条件与排序、纯函数 SQL 生成、三种方言（MySQL / PostgreSQL / SQLite）
 - 会话、事务（线程绑定、嵌套 savepoint）、批量插入（自动包事务，失败整批回滚）
-- 主键：`AUTO` / `INPUT` / `UUID` / `SNOWFLAKE`
+- 主键：`AUTO` / `INPUT` / `UUID` / `ASSIGN_ID`
 - 写入：`insert`、`insertIgnore`（冲突跳过）、`upsert`（冲突更新）、`updateById`（全列）、`updateSelective`（仅非 null）
 
 ## P6 — 装配、DDL 与元数据自省
 
 - [ ] `BaseRepository<T, ID>` / `AbstractRepository<T, ID>`：`findById`、`findAll`、`save`、`count`、`deleteById`
 - [ ] 分页 `Page<T>` / `Pageable`：`LIMIT ? OFFSET ?` + `COUNT(1)`
-- [x] `FloydOrmConfiguration` / `@EnableDatabase`：`@EnableDatabase` 让 `FloydPlugin` 注册 `FloydDatabaseConfiguration`，在同一配置类内创建 `DatabaseManager`（框架自带 `database.*` 配置）并声明 `SqlDialect`、`TypeHandlerRegistry`、`EntityMetaRegistry`、`SqlSessionFactory`、`TransactionTemplate`（可用 `OrmOptions` 覆盖雪花节点与批大小，插件可用同名 Bean 覆盖任一装配项）
+- [x] `FloydOrmConfiguration` / `@EnableDatabase`：`@EnableDatabase` 让 `FloydPlugin` 注册 `DatabaseConfiguration`，在同一配置类内创建 `DatabaseManager`（框架自带 `database.*` 配置）并声明 `SqlDialect`、`TypeHandlerRegistry`、`EntityMetaRegistry`、`SqlSessionFactory`、`TransactionTemplate`（可用 `OrmOptions` 覆盖 id 生成器、雪花节点与批大小，插件可用同名 Bean 覆盖任一装配项）
 - [ ] 由 `@Table` 反推建表语句，复用 `Create` / `Column` 语义：主键、自增、非空、唯一、组合唯一、默认值
 - [ ] 幂等加列 / 删列，复用 `Alter` 的「先查列是否存在」逻辑
 - [ ] schema 校验：`Show.show().columns()` 与 `EntityMeta` 比对，缺列或类型不符只告警、不阻断启动

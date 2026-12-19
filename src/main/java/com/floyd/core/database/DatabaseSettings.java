@@ -12,7 +12,7 @@ import static ch.jalu.configme.properties.PropertyInitializer.newProperty;
  * Database configuration owned by the framework.
  * <p>
  * Deliberately not a {@code @Component}: it is registered as a bean by
- * {@link FloydDatabaseConfiguration} only for a plugin annotated with {@link EnableDatabase}.
+ * {@link DatabaseConfiguration} only for a plugin annotated with {@link EnableDatabase}.
  * Registering it globally would make every plugin generate the {@code database.*} keys in its
  * config file even when it never touches a database.
  *

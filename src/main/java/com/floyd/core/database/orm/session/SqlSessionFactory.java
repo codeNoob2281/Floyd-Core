@@ -32,7 +32,7 @@ public final class SqlSessionFactory {
     private final SqlDialect dialect;
     private final EntityMetaRegistry metaRegistry;
     private final IdGenerator<UUID> uuidIdGenerator;
-    private final IdGenerator<Long> snowflakeIdGenerator;
+    private final IdGenerator<Long> assignIdGenerator;
     private final int batchSize;
     private final TransactionTemplate transactionTemplate;
 
@@ -42,7 +42,7 @@ public final class SqlSessionFactory {
      * The snowflake generator uses the default node {@code (worker 1, datacenter 1)}, which is
      * only safe when a single instance writes to the database. Two instances, or two servers
      * sharing one database, must use {@link #SqlSessionFactory(ConnectionProvider, long, long)}
-     * with distinct node ids, otherwise {@code IdStrategy.SNOWFLAKE} keys collide.
+     * with distinct node ids, otherwise {@code IdStrategy.ASSIGN_ID} keys collide.
      *
      * @param connectionProvider the connection source, for example {@code DatabaseManager}
      */
@@ -55,7 +55,7 @@ public final class SqlSessionFactory {
      * Creates a factory with a configured snowflake node.
      * <p>
      * Every instance sharing a database must pass a distinct worker or datacenter id, otherwise
-     * {@code IdStrategy.SNOWFLAKE} keys collide. The ids belong to the deployment, not to the
+     * {@code IdStrategy.ASSIGN_ID} keys collide. The ids belong to the deployment, not to the
      * database, so they cannot be derived from the connection.
      *
      * @param connectionProvider the connection source
@@ -73,13 +73,13 @@ public final class SqlSessionFactory {
      * @param connectionProvider    the connection source
      * @param metaRegistry          the entity metadata registry
      * @param uuidIdGenerator       generator for {@code IdStrategy.UUID}
-     * @param snowflakeIdGenerator  generator for {@code IdStrategy.SNOWFLAKE}
+     * @param assignIdGenerator     generator for {@code IdStrategy.ASSIGN_ID}
      * @param batchSize             rows per batch chunk, clamped by the dialect parameter limit
      */
     public SqlSessionFactory(ConnectionProvider connectionProvider,
                              EntityMetaRegistry metaRegistry,
                              IdGenerator<UUID> uuidIdGenerator,
-                             IdGenerator<Long> snowflakeIdGenerator,
+                             IdGenerator<Long> assignIdGenerator,
                              int batchSize) {
         if (connectionProvider == null) {
             throw new IllegalArgumentException("Connection provider must not be null");
@@ -91,7 +91,7 @@ public final class SqlSessionFactory {
         this.dialect = SqlDialects.of(connectionProvider.getType());
         this.metaRegistry = metaRegistry;
         this.uuidIdGenerator = uuidIdGenerator;
-        this.snowflakeIdGenerator = snowflakeIdGenerator;
+        this.assignIdGenerator = assignIdGenerator;
         this.batchSize = batchSize;
         this.transactionTemplate = new TransactionTemplate(this);
     }
@@ -124,7 +124,7 @@ public final class SqlSessionFactory {
             closeQuietly(connection);
             throw new OrmException("Failed to configure the database connection", e);
         }
-        return new DefaultSqlSession(connection, dialect, metaRegistry, uuidIdGenerator, snowflakeIdGenerator,
+        return new DefaultSqlSession(connection, dialect, metaRegistry, uuidIdGenerator, assignIdGenerator,
                 batchSize);
     }
 

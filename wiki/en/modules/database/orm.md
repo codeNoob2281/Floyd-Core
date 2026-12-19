@@ -20,9 +20,9 @@ transactions.run(session -> {
 });
 ```
 
-A `SqlSession` is not thread safe and must be closed; prefer going through `TransactionTemplate`. The `SqlSessionFactory(provider, workerId, datacenterId)` overload chooses the snowflake node; the batch size defaults to 500 and can be overridden with the five argument constructor or `OrmOptions`.
+A `SqlSession` is not thread safe and must be closed; prefer going through `TransactionTemplate`. The `SqlSessionFactory(provider, workerId, datacenterId)` overload chooses the snowflake node; the batch size defaults to 500 and can be overridden with the five argument constructor or `OrmOptions` (`OrmOptions` can also replace the `ASSIGN_ID` generator globally via `idGenerator`).
 
-### Entity mapping
+## Entity mapping
 
 ```java
 // required, schema.table is allowed
@@ -56,24 +56,41 @@ public class PlayerBackpack {
 - `@Column(insertable = false)` / `updatable = false` keep a column out of `INSERT` / `UPDATE`.
 - `@Convert(MyConverter.class)` uses a `ValueConverter` to store arbitrary types (for example `List<ItemStack>` as JSON); the converter needs a public no-arg constructor.
 
-### Primary key strategies (`IdStrategy`)
+## Primary key strategies (`IdStrategy`)
 
 | Strategy | Detail |
 | --- | --- |
 | `AUTO` | Database generated; a `Long` / `Integer` field, read back after the insert |
 | `INPUT` | Assigned by the caller, nothing generated |
 | `UUID` | A random `UUID` is assigned when the field is `null` |
-| `SNOWFLAKE` | A snowflake `Long` is assigned when the field is `null`; processes sharing a database need distinct worker/datacenter ids |
+| `ASSIGN_ID` | Assigns an id when the field is `null`: the built-in snowflake generator produces a `Long` by default; can be customised globally via `OrmOptions#idGenerator` |
 
 An `AUTO` entity cannot use `upsert` (it needs an assigned key).
 
-### Built-in field types
+`ASSIGN_ID` uses the built-in `SnowflakeIdGenerator` by default (its node comes from `OrmOptions`'s `workerId` / `datacenterId`). Set `idGenerator` on the `OrmOptions` bean to supply a custom `IdGenerator<Long>` that applies globally to every `ASSIGN_ID` entity of the plugin.
+
+### Custom ID generator example
+
+The `OrmOptions` bean below replaces the `ASSIGN_ID` generator with a custom `IdGenerator<Long>` that applies globally to every `ASSIGN_ID` entity of the plugin:
+
+```java
+@Bean
+OrmOptions ormOptions() {
+    AtomicLong sequence = new AtomicLong(1000L);
+    IdGenerator<Long> idGenerator = sequence::incrementAndGet;
+    return new OrmOptions(1L, 1L, 500, idGenerator);
+}
+```
+
+You can also pass your own `IdGenerator<Long>` implementation; whatever `nextId()` returns is written to the entity primary key (the field type must be `Long` / `long`).
+
+## Built-in field types
 
 `TypeHandlerRegistry` registers `String`, `Integer`, `Long`, `Double`, `Float`, `Boolean`, `BigDecimal`, `UUID`, `byte[]`, `Instant`, `LocalDateTime`, `LocalDate`, `java.util.Date` and enums (`@Enumerated`). Primitives are boxed automatically; use `@Convert` or register a custom `TypeHandler` for anything else.
 
 `java.util.Date` is mapped as a JDBC `TIMESTAMP` (millisecond precision): writes and condition parameters are converted to `java.sql.Timestamp`, and reads accept the `Timestamp` / `java.sql.Date` / `LocalDateTime` / `Instant` / numeric / string shapes drivers return. The support is meant for legacy entities; prefer `Instant` / `LocalDateTime` / `LocalDate` in new entities.
 
-### CRUD (`SqlSession`)
+## CRUD (`SqlSession`)
 
 | Method | Detail |
 | --- | --- |
@@ -89,7 +106,7 @@ An `AUTO` entity cannot use `upsert` (it needs an assigned key).
 | `deleteById(type, id)` / `delete(type, condition)` | Delete; an empty `delete` condition is rejected |
 | `batchInsert(list)` | Batched single statement, one transaction, any failure rolls back |
 
-### Raw SQL
+## Raw SQL
 
 When you need to bypass entity mapping, `SqlSession` can execute SQL directly (still on the same connection and transaction):
 
@@ -112,7 +129,7 @@ List<String> names = session.query(
 
 Parameters use `?` placeholders bound positionally; the SQL runs unchanged and is not protected by `Condition`'s guards against unbounded deletes.
 
-### Conditions and sorting
+## Conditions and sorting
 
 Conditions name columns through method references and bind parameters through the type handlers, so there is no hand written column name and no injection:
 
@@ -128,7 +145,7 @@ List<PlayerBackpack> rows = session.selectList(PlayerBackpack.class, condition,
 
 Supports `eq / ne / gt / ge / lt / le / like / isNull / isNotNull / between / in / notIn / and / or / raw`. Empty conditions and an empty `notIn` are rejected (the always true filter used to let a `DELETE` wipe the table). `Sort` supports `asc` / `desc` with `thenAsc` / `thenDesc`.
 
-### Transactions
+## Transactions
 
 `TransactionTemplate.execute/run` binds one `SqlSession` and connection to the thread: commit on normal return, rollback on a throwable. A nested call reuses the outer transaction and only creates a savepoint, so a failing inner block rolls back to that savepoint. You can also call `session.commit()` / `rollback()` on a non auto commit session. The optimistic-lock version write-back reaches the entity only after the transaction commits.
 

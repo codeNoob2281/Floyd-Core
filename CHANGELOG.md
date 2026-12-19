@@ -3,6 +3,7 @@
 ## [Unreleased]
 
 ### Features
+- ORM: rename `IdStrategy.SNOWFLAKE` to `IdStrategy.ASSIGN_ID`; the built-in snowflake generator remains the default and a custom global `IdGenerator<Long>` can be supplied through `OrmOptions#idGenerator`
 - ORM: `SqlSession` exposes raw SQL entry points — `execute(String, Object...)` runs DML / DDL and returns the affected row count, `query(String, RowMapper, Object...)` maps rows through a `RowMapper` and `queryForList(String, Object...)` returns column-label keyed maps; all share the session connection and transaction
 - ORM: add a built-in `TypeHandler` for `java.util.Date`, mapped as a JDBC `TIMESTAMP` (millisecond precision) for inserts, reads and condition parameters, so legacy entities with `Date` fields no longer fail metadata resolution. New entities should prefer `Instant` / `LocalDateTime` / `LocalDate`
 
@@ -13,7 +14,7 @@
 - `DatabaseManager` accepts a pool size and extra JDBC connection properties, handed to the MySQL / PostgreSQL driver as connection properties rather than URL query parameters (so values need no percent encoding); the previous seven argument constructors remain. `database.jdbc-properties` defaults to empty, and `allowPublicKeyRetrieval=true` is added on demand for MySQL 8 `caching_sha2_password` accounts over a non SSL connection
 - `DatabaseManager` applies `journal_mode=WAL`, `busy_timeout=5000` and `synchronous=NORMAL` to SQLite as driver connection properties, so every pooled connection receives them, not only the first one
 - `DatabaseManager#buildJdbcUrl(type, host, port, name, dataFolder)` is a pure static helper for the URL alone, so the URL rules can be asserted without a Bukkit runtime
-- `@EnableDatabase` (now `@Inherited`) on a plugin main class makes `FloydPlugin` register `FloydDatabaseConfiguration`, which builds the connection pool from the framework owned `database.*` settings and declares the whole ORM chain (`TypeHandlerRegistry`, `EntityMetaRegistry`, `SqlDialect`, `SqlSessionFactory`, `TransactionTemplate`); without the annotation nothing is created, so plugins that do not use a database are unaffected. `OrmOptions` customises the snowflake node and batch size, and a plugin can override any bean by reusing its published name
+- `@EnableDatabase` (now `@Inherited`) on a plugin main class makes `FloydPlugin` register `DatabaseConfiguration`, which builds the connection pool from the framework owned `database.*` settings and declares the whole ORM chain (`TypeHandlerRegistry`, `EntityMetaRegistry`, `SqlDialect`, `SqlSessionFactory`, `TransactionTemplate`); without the annotation nothing is created, so plugins that do not use a database are unaffected. `OrmOptions` customises the snowflake node and batch size, and a plugin can override any bean by reusing its published name
 - `SqlSessionFactory(ConnectionProvider, long, long)` configures the snowflake worker and datacenter ids, so instances sharing a database no longer collide
 - `SqlGenerator.selectOne` renders a statement limited to two rows
 
