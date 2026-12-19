@@ -87,7 +87,7 @@ GitHub Packages、从源码安装以及 `maven-shade-plugin` 的配置见
   [构建与测试](https://codeNoob2281.github.io/Floyd-Core/guide/testing)
 - **模块** — [命令系统](https://codeNoob2281.github.io/Floyd-Core/modules/command) ·
   [权限系统](https://codeNoob2281.github.io/Floyd-Core/modules/permission) ·
-  [数据库](https://codeNoob2281.github.io/Floyd-Core/modules/database) ·
+  [数据库](https://codeNoob2281.github.io/Floyd-Core/modules/database/) ·
   [物品序列化](https://codeNoob2281.github.io/Floyd-Core/modules/inventory) ·
   [工具与类型转换](https://codeNoob2281.github.io/Floyd-Core/modules/common)
 - **更多** — [实战剖析](https://codeNoob2281.github.io/Floyd-Core/example/floyd-backpack) ·

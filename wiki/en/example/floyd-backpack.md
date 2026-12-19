@@ -72,7 +72,7 @@ public class FloydBackpackPlugin extends FloydPlugin {
 
 Takeaways:
 
-1. **`@EnableDatabase` is the database switch.** With it on the main class, `FloydPlugin` registers `FloydDatabaseConfiguration`, which creates `DatabaseManager` and the whole ORM chain (`TypeHandlerRegistry` / `EntityMetaRegistry` / `SqlDialect` / `SqlSessionFactory` / `TransactionTemplate`) and reads the `database.*` connection settings. See [Database · ORM mapping and CRUD](/en/modules/database#orm-mapping-and-crud) and [Database · auto-configuration](/en/modules/database).
+1. **`@EnableDatabase` is the database switch.** With it on the main class, `FloydPlugin` registers `FloydDatabaseConfiguration`, which creates `DatabaseManager` and the whole ORM chain (`TypeHandlerRegistry` / `EntityMetaRegistry` / `SqlDialect` / `SqlSessionFactory` / `TransactionTemplate`) and reads the `database.*` connection settings. See [Database · ORM mapping and CRUD](/en/modules/database/orm) and [Database · auto-configuration](/en/modules/database/connection).
 2. **Both packages are scanned.** `com.floyd.backpack` holds the plugin beans, `com.floyd.core` the framework beans — omitting either breaks wiring.
 3. `cleanup()` runs before the context closes, so `getBean` and data flushing are still safe.
 4. The ASCII banner comes from overriding `getBanner()`; the framework logs it line by line.
@@ -180,7 +180,7 @@ public class BackpackSchema implements InitializingBean {
 ```
 
 - `Create.create(databaseType)` takes an **explicit dialect** and does not read `DatabaseManager.instance`, so it can be unit tested against a file SQLite.
-- `FieldVarchar` / `FieldText` are custom `Field` subclasses: `FieldString` renders a fixed `VARCHAR(255)` on MySQL, too wasteful for a key; a custom field **must override `getSqlTypeStr(DatabaseType)`**, otherwise the explicit-dialect path throws NPE (see [Database · Creating tables](/en/modules/database)).
+- `FieldVarchar` / `FieldText` are custom `Field` subclasses: `FieldString` renders a fixed `VARCHAR(255)` on MySQL, too wasteful for a key; a custom field **must override `getSqlTypeStr(DatabaseType)`**, otherwise the explicit-dialect path throws NPE (see [Database · Creating tables](/en/modules/database/sql-builder#creating-tables)).
 - The auto-increment key depends on the dialect: SQLite's `AUTOINCREMENT` is only allowed on `INTEGER PRIMARY KEY` (`BIGINT PRIMARY KEY AUTOINCREMENT` is rejected), MySQL uses `BIGINT AUTO_INCREMENT`, PostgreSQL uses `SERIAL`.
 
 ### Entity Mapping: `@Table` / `@Id` / `@Version`
@@ -400,7 +400,7 @@ Directly portable ideas from this project:
 
 ## Next Steps
 
-- [Database · ORM mapping and CRUD](/en/modules/database#orm-mapping-and-crud): entities, sessions, transactions and optimistic locking
-- [Database · auto-configuration](/en/modules/database): `@EnableDatabase` and `database.*`
+- [Database · ORM mapping and CRUD](/en/modules/database/orm): entities, sessions, transactions and optimistic locking
+- [Database · auto-configuration](/en/modules/database/connection): `@EnableDatabase` and `database.*`
 - [Command System](/en/modules/command): the full annotation reference
 - [Configuration](/en/guide/configuration): `PluginSettingsHolder` in detail

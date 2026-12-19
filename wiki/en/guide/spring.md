@@ -82,7 +82,7 @@ Once `com.floyd.core` is scanned, these beans are available for injection.
 
 In addition, every `@Component` implementing `PluginSettingsHolder` or `I18nMessageHolder` is collected — see [Configuration](/en/guide/configuration) and [Internationalization](/en/guide/i18n).
 
-With `@EnableDatabase`, `FloydDatabaseConfiguration` additionally provides `databaseManager`, `floydTypeHandlerRegistry`, `floydEntityMetaRegistry`, `floydSqlDialect`, `sqlSessionFactory` and `transactionTemplate` (wired only when the annotation is present; otherwise no pool is created) — see [Database](/en/modules/database).
+With `@EnableDatabase`, `FloydDatabaseConfiguration` additionally provides `databaseManager`, `floydTypeHandlerRegistry`, `floydEntityMetaRegistry`, `floydSqlDialect`, `sqlSessionFactory` and `transactionTemplate` (wired only when the annotation is present; otherwise no pool is created) — see [Database](/en/modules/database/connection).
 
 ## Dependency Injection
 

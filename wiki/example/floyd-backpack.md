@@ -72,7 +72,7 @@ public class FloydBackpackPlugin extends FloydPlugin {
 
 要点：
 
-1. **`@EnableDatabase` 是数据库开关**。标在主类后，`FloydPlugin` 会注册 `FloydDatabaseConfiguration`，创建 `DatabaseManager` 与整套 ORM Bean（`TypeHandlerRegistry` / `EntityMetaRegistry` / `SqlDialect` / `SqlSessionFactory` / `TransactionTemplate`），并从 `database.*` 读取连接配置。详见[数据库 · ORM 映射与读写](/modules/database#orm-映射与读写)与[数据库 · 自动装配](/modules/database)。
+1. **`@EnableDatabase` 是数据库开关**。标在主类后，`FloydPlugin` 会注册 `FloydDatabaseConfiguration`，创建 `DatabaseManager` 与整套 ORM Bean（`TypeHandlerRegistry` / `EntityMetaRegistry` / `SqlDialect` / `SqlSessionFactory` / `TransactionTemplate`），并从 `database.*` 读取连接配置。详见[数据库 · ORM 映射与读写](/modules/database/orm)与[数据库 · 自动装配](/modules/database/connection)。
 2. **两个包都要扫描**：`com.floyd.backpack` 是自己的 Bean，`com.floyd.core` 是框架 Bean，缺一不可。
 3. `cleanup()` 在容器关闭前执行，因此还能安全地 `getBean` 并写库。
 4. 自定义横幅由 `getBanner()` 返回 ASCII Art，框架按行输出。
@@ -180,7 +180,7 @@ public class BackpackSchema implements InitializingBean {
 ```
 
 - `Create.create(databaseType)` 传入**显式方言**，不读 `DatabaseManager.instance`，因此可用文件型 SQLite 直接单测。
-- `FieldVarchar` / `FieldText` 是自定义 `Field` 子类：`FieldString` 在 MySQL 下固定 `VARCHAR(255)`，做主键浪费；自定义字段**必须覆写 `getSqlTypeStr(DatabaseType)`**，否则显式方言路径会 NPE（见[数据库 · 建表](/modules/database)）。
+- `FieldVarchar` / `FieldText` 是自定义 `Field` 子类：`FieldString` 在 MySQL 下固定 `VARCHAR(255)`，做主键浪费；自定义字段**必须覆写 `getSqlTypeStr(DatabaseType)`**，否则显式方言路径会 NPE（见[数据库 · 建表](/modules/database/sql-builder#建表)）。
 - 自增主键按方言选类型：SQLite 的 `AUTOINCREMENT` 只能出现在 `INTEGER PRIMARY KEY` 上（`BIGINT PRIMARY KEY AUTOINCREMENT` 会被拒绝），MySQL 用 `BIGINT AUTO_INCREMENT`，PostgreSQL 用 `SERIAL`。
 
 ### 实体映射：`@Table` / `@Id` / `@Version`
@@ -400,7 +400,7 @@ protected synchronized boolean reload() {
 
 ## 下一步
 
-- [数据库 · ORM 映射与读写](/modules/database#orm-映射与读写)：实体、会话、事务与乐观锁
-- [数据库 · 自动装配](/modules/database)：`@EnableDatabase` 与 `database.*`
+- [数据库 · ORM 映射与读写](/modules/database/orm)：实体、会话、事务与乐观锁
+- [数据库 · 自动装配](/modules/database/connection)：`@EnableDatabase` 与 `database.*`
 - [命令系统](/modules/command)：完整注解参考
 - [配置管理](/guide/configuration)：`PluginSettingsHolder` 细节

@@ -90,7 +90,7 @@ public void clear(Player player) { }
 
 ## ORM 注解
 
-用于 `com.floyd.core.database.orm` 的 PO ↔ 表映射，详见[数据库 · ORM 映射与读写](/modules/database#orm-映射与读写)。
+用于 `com.floyd.core.database.orm` 的 PO ↔ 表映射，详见[数据库 · ORM 映射与读写](/modules/database/orm)。
 
 ### @Table
 

@@ -36,7 +36,7 @@ ORM 分期计划。P0–P5 已完成，本轮补齐「部分更新 + 冲突忽�
 
 ## P8 — 文档与迁移
 
-- [ ] `wiki/modules/orm.md` 与 `wiki/en/modules/orm.md`
+- [x] `wiki/modules/database/orm.md` 与 `wiki/en/modules/database/orm.md`
 - [ ] `wiki/reference/annotations.md` 补充 ORM 注解
 - [ ] `CHANGELOG.md` 汇总本分支提交
 - [ ] 用 `batchInsert` 重写 `Backup.importCsv` 的逐行导入（需确认是否动旧 API）

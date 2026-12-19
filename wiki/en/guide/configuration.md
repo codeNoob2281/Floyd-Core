@@ -26,7 +26,7 @@ i18n:
   locale: zh_cn
 ```
 
-There is also a `DatabaseSettings` group (`database.*`), but it is registered **only when the plugin is annotated with `@EnableDatabase`**; without it those keys are never generated — see [Database](/en/modules/database).
+There is also a `DatabaseSettings` group (`database.*`), but it is registered **only when the plugin is annotated with `@EnableDatabase`**; without it those keys are never generated — see [Database](/en/modules/database/connection).
 
 ## Declaring Your Own Properties
 
