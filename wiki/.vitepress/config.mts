@@ -39,7 +39,8 @@ const zhTheme = {
             items: [
               { text: '连接与配置', link: '/modules/database/connection' },
               { text: 'SQL 构建器', link: '/modules/database/sql-builder' },
-              { text: 'ORM 映射与读写', link: '/modules/database/orm' }
+              { text: 'ORM 映射与读写', link: '/modules/database/orm' },
+              { text: '注解配置', link: '/modules/database/annotations' }
             ]
           },
           { text: '物品序列化', link: '/modules/inventory' },
@@ -126,7 +127,8 @@ const enTheme = {
             items: [
               { text: 'Connection and Configuration', link: '/en/modules/database/connection' },
               { text: 'SQL Builders', link: '/en/modules/database/sql-builder' },
-              { text: 'ORM Mapping and CRUD', link: '/en/modules/database/orm' }
+              { text: 'ORM Mapping and CRUD', link: '/en/modules/database/orm' },
+              { text: 'Annotation Configuration', link: '/en/modules/database/annotations' }
             ]
           },
           { text: 'Item Serialization', link: '/en/modules/inventory' },

@@ -24,6 +24,8 @@ transactions.run(session -> {
 
 ## 实体映射
 
+各注解与属性的完整说明见 [注解配置](/modules/database/annotations)，下面是一个综合示例：
+
 ```java
 // 必填，允许 schema.table
 @Table("player_backpack")

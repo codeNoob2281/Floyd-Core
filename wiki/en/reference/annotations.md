@@ -90,7 +90,7 @@ public void clear(Player player) { }
 
 ## ORM Annotations
 
-For the `com.floyd.core.database.orm` PO ↔ table mapping, see [Database · ORM mapping and CRUD](/en/modules/database/orm).
+For the `com.floyd.core.database.orm` PO ↔ table mapping, see [Database · Annotation Configuration](/en/modules/database/annotations) for the full description of every attribute.
 
 ### @Table
 

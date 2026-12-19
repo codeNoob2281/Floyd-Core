@@ -24,6 +24,8 @@ A `SqlSession` is not thread safe and must be closed; prefer going through `Tran
 
 ## Entity mapping
 
+Every annotation and attribute is documented in [Annotation Configuration](/en/modules/database/annotations); the example below shows them together:
+
 ```java
 // required, schema.table is allowed
 @Table("player_backpack")
