@@ -114,7 +114,7 @@ OrmOptions ormOptions() {
 
 | 方法 | 说明 |
 | --- | --- |
-| `execute(String sql, Object... params)` | 执行 INSERT / UPDATE / DELETE / DDL，返回受影响行数 |
+| `execute(String sql, Object... params)` | 执行 INSERT / UPDATE / DELETE / DDL，返回受影响行数；DDL 或驱动不报告更新计数时返回 `0` |
 | `query(String sql, RowMapper<T> rowMapper, Object... params)` | 查询，并用 `RowMapper` 逐行映射 |
 | `queryForList(String sql, Object... params)` | 查询，返回 `List<Map<String, Object>>`（键为列标签，按列序） |
 
@@ -129,7 +129,7 @@ List<String> names = session.query(
         "SELECT name FROM player_backpack ORDER BY id", rs -> rs.getString(1));
 ```
 
-参数用 `?` 占位并按位置 `setObject` 绑定；SQL 原样执行，不经过 `Condition` 的防全表删等保护。
+参数用 `?` 占位并按位置 `setObject` 绑定，绕过 ORM 的 `TypeHandlerRegistry`：只应传入 JDBC 驱动原生支持的类型，`java.util.Date`、`Instant`、`LocalDateTime`、枚举、自定义对象等复杂类型需由调用方先行转换。SQL 原样执行，不经过 `Condition` 的防全表删等保护。
 
 ## 条件与排序
 

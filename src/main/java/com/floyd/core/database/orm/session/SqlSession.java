@@ -166,17 +166,27 @@ public interface SqlSession extends AutoCloseable {
      * {@code DELETE} or DDL. The statement runs on the session connection, so it joins the
      * enclosing transaction instead of opening a new connection; in auto commit mode it commits
      * immediately. Parameters are bound by position through
-     * {@link java.sql.PreparedStatement#setObject(int, Object)}.
+     * {@link java.sql.PreparedStatement#setObject(int, Object)}, bypassing the ORM
+     * {@code TypeHandlerRegistry}: only types the JDBC driver natively understands should be
+     * passed, and complex types (for example {@code java.util.Date}, {@code Instant},
+     * {@code LocalDateTime}, enums or custom objects) must be converted by the caller first.
      *
      * @param sql    the SQL statement, {@code ?} placeholders mark the parameters
      * @param params the parameters in placeholder order, may be omitted
-     * @return the affected row count
+     * @return the affected row count for DML; {@code 0} for DDL statements or when the driver
+     *         reports no update count
      * @throws IllegalArgumentException when {@code sql} is null or blank
      */
     int execute(@Language("SQL") String sql, Object... params);
 
     /**
      * Executes a raw SQL query and maps every row through the given {@link RowMapper}.
+     * <p>
+     * Parameters are bound by position through
+     * {@link java.sql.PreparedStatement#setObject(int, Object)}, bypassing the ORM
+     * {@code TypeHandlerRegistry}: only types the JDBC driver natively understands should be
+     * passed, and complex types (for example {@code java.util.Date}, {@code Instant},
+     * {@code LocalDateTime}, enums or custom objects) must be converted by the caller first.
      *
      * @param sql       the SQL query, {@code ?} placeholders mark the parameters
      * @param rowMapper maps each row of the result set
@@ -191,6 +201,12 @@ public interface SqlSession extends AutoCloseable {
      * <p>
      * Each row is a {@link java.util.LinkedHashMap} that preserves the column order of the
      * result set. A SQL {@code NULL} column is stored as a {@code null} value.
+     * <p>
+     * Parameters are bound by position through
+     * {@link java.sql.PreparedStatement#setObject(int, Object)}, bypassing the ORM
+     * {@code TypeHandlerRegistry}: only types the JDBC driver natively understands should be
+     * passed, and complex types (for example {@code java.util.Date}, {@code Instant},
+     * {@code LocalDateTime}, enums or custom objects) must be converted by the caller first.
      *
      * @param sql    the SQL query, {@code ?} placeholders mark the parameters
      * @param params the parameters in placeholder order, may be omitted

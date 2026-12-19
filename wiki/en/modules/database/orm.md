@@ -114,7 +114,7 @@ When you need to bypass entity mapping, `SqlSession` can execute SQL directly (s
 
 | Method | Description |
 | --- | --- |
-| `execute(String sql, Object... params)` | Runs INSERT / UPDATE / DELETE / DDL and returns the affected row count |
+| `execute(String sql, Object... params)` | Runs INSERT / UPDATE / DELETE / DDL and returns the affected row count; DDL or a driver that reports no update count returns `0` |
 | `query(String sql, RowMapper<T> rowMapper, Object... params)` | Runs a query and maps each row through a `RowMapper` |
 | `queryForList(String sql, Object... params)` | Runs a query and returns `List<Map<String, Object>>` keyed by column label in column order |
 
@@ -129,7 +129,7 @@ List<String> names = session.query(
         "SELECT name FROM player_backpack ORDER BY id", rs -> rs.getString(1));
 ```
 
-Parameters use `?` placeholders bound positionally; the SQL runs unchanged and is not protected by `Condition`'s guards against unbounded deletes.
+Parameters use `?` placeholders bound positionally through `setObject`, bypassing the ORM `TypeHandlerRegistry`: pass only types the JDBC driver natively understands, and convert complex types such as `java.util.Date`, `Instant`, `LocalDateTime`, enums or custom objects first. The SQL runs unchanged and is not protected by `Condition`'s guards against unbounded deletes.
 
 ## Conditions and sorting
 

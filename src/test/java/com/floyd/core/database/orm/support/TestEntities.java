@@ -264,7 +264,8 @@ public final class TestEntities {
     /**
      * Caller assigned primary key plus a nullable wrapper version, used to test the null and int
      * overflow handling of the optimistic lock.
-     */    @Table("wrapper_version_row")
+     */
+    @Table("wrapper_version_row")
     public static class WrapperVersionRow {
 
         @Id(strategy = IdStrategy.INPUT)

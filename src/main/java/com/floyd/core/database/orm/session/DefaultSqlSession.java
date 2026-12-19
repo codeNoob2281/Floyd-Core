@@ -465,7 +465,8 @@ public final class DefaultSqlSession implements SqlSession {
         requireSql(sql);
         try (PreparedStatement statement = connection.prepareStatement(sql)) {
             bindParams(statement, params);
-            return statement.executeUpdate();
+            statement.execute();
+            return Math.max(statement.getUpdateCount(), 0);
         } catch (SQLException e) {
             throw failure("execute", new SqlAndParams(sql, params), e);
         }

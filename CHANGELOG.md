@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+### Breaking Changes
+- ORM: `IdStrategy.SNOWFLAKE` has been renamed to `IdStrategy.ASSIGN_ID`; replace `@Id(strategy = IdStrategy.SNOWFLAKE)` with `@Id(strategy = IdStrategy.ASSIGN_ID)`. The built-in snowflake generator remains the default, and `OrmOptions#idGenerator` can replace it globally
+- Database: the auto-configuration class `FloydDatabaseConfiguration` has been renamed to `DatabaseConfiguration`; update imports and any manual bean registration. Plugins using `@EnableDatabase` need no change
+- ORM: `OrmOptions` gained an `idGenerator` record component; use the 3-argument constructor `new OrmOptions(workerId, datacenterId, batchSize)` or the 4-argument constructor with a generator. Code that deconstructs the record with a 3-component pattern must be updated
+
 ### Features
 - ORM: rename `IdStrategy.SNOWFLAKE` to `IdStrategy.ASSIGN_ID`; the built-in snowflake generator remains the default and a custom global `IdGenerator<Long>` can be supplied through `OrmOptions#idGenerator`
 - ORM: `SqlSession` exposes raw SQL entry points — `execute(String, Object...)` runs DML / DDL and returns the affected row count, `query(String, RowMapper, Object...)` maps rows through a `RowMapper` and `queryForList(String, Object...)` returns column-label keyed maps; all share the session connection and transaction

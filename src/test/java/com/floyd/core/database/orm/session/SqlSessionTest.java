@@ -521,7 +521,8 @@ public class SqlSessionTest extends BaseTest {
 
     @Test
     public void testExecute_BindsParametersAndReturnsAffectedRows() throws SQLException {
-        when(statement.executeUpdate()).thenReturn(2);
+        when(statement.execute()).thenReturn(false);
+        when(statement.getUpdateCount()).thenReturn(2);
 
         try (SqlSession session = factory.openSession()) {
             assertEquals(2, session.execute(
@@ -531,7 +532,21 @@ public class SqlSessionTest extends BaseTest {
         verify(connection).prepareStatement("UPDATE player_backpack SET level = ? WHERE owner = ?");
         verify(statement).setObject(1, 5);
         verify(statement).setObject(2, "steve");
-        verify(statement).executeUpdate();
+        verify(statement).execute();
+        verify(statement).getUpdateCount();
+    }
+
+    @Test
+    public void testExecute_ReturnsZeroWhenTheDriverReportsNoUpdateCount() throws SQLException {
+        when(statement.execute()).thenReturn(false);
+        when(statement.getUpdateCount()).thenReturn(-1);
+
+        try (SqlSession session = factory.openSession()) {
+            assertEquals(0, session.execute("ALTER TABLE player_backpack ADD COLUMN note TEXT"));
+        }
+
+        verify(statement).execute();
+        verify(statement).getUpdateCount();
     }
 
     @Test
